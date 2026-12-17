@@ -457,8 +457,8 @@
       <p class="eyebrow"><span class="en">Why it works</span><span class="ja">特徴</span></p>
       <h2><span class="en">One layout. Three tools.</span><span class="ja">1つのレイアウトで3ツール</span></h2>
       <p class="lede">
-        <span class="en">Every profile shares the same key map — the only thing that changes is the theme colour. Your muscle memory transfers across tools.</span>
-        <span class="ja">どのプロファイルでも同じ位置のキーは同じ意味。変わるのはテーマ色だけなので、指の記憶がそのまま他ツールでも使えます。</span>
+        <span class="en">One profile (“Vibe Deck”) serves every tool and the key map never changes — only the theme colour does. Your muscle memory transfers across tools.</span>
+        <span class="ja">プロファイルは「Vibe Deck」1つで、どのツールでも同じ位置のキーは同じ意味。変わるのはテーマ色だけなので、指の記憶がそのまま他ツールでも使えます。</span>
       </p>
       <div class="feat-grid">
         <div class="feat" style="--fa:var(--claude)">
@@ -478,8 +478,8 @@
         </div>
         <div class="feat" style="--fa:var(--codex)">
           <h3><span class="en">Dials + Tool key</span><span class="ja">ダイヤルと Tool キー</span></h3>
-          <p><span class="en">Rotating the left dial switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is a jog dial for the autonomy menu (Effort / command menu / model). The Tool key on Page 3 cycles the tools too (Studio auto-restarts, ~9 s). Left-dial switching runs through a small resident, <kbd>dial-hotkeys</kbd> (LaunchAgent <code>com.vibe.deck.dialhotkeys</code>), which <code>install.sh</code> builds and installs: the dial sends Hyper+J / L and the resident calls the bridge.</span>
-          <span class="ja">左ダイヤルの回転でツール切替（Claude Code → Codex → Cursor → Gemini）、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）のジョグ。Page 3 の Tool キーでも切替できます（Studio が自動再起動・約9秒）。左ダイヤルの切替は常駐 <kbd>dial-hotkeys</kbd>（LaunchAgent <code>com.vibe.deck.dialhotkeys</code>）が担当し、<code>install.sh</code> が Swift のビルドと設置まで行います（ダイヤルが Hyper+J / L を送り、常駐が bridge を呼ぶ）。</span></p>
+          <p><span class="en">Rotating the left dial switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is a jog dial for the autonomy menu (Effort / command menu / model). Switching is in place — no Studio restart, every key re-targets within ~20&nbsp;ms; the five lane keys briefly (0.9&nbsp;s) show the new tool's badge, then that tool's sessions. Rotate right = next tool, left = previous (wraps). Pressing the left dial opens the active tool's picker; the middle dial's press opens its mode menu / history / conversation picker. The Tool key on Page 3 cycles the tools too. The dials run through a small resident, <kbd>dial-hotkeys</kbd> (LaunchAgent <code>com.vibe.deck.dialhotkeys</code>), which <code>install.sh</code> builds and installs: the dial sends a Hyper combo and the resident forwards it to the bridge. Prompt keys paste into the active tool's app.</span>
+          <span class="ja">左ダイヤルの回転でツール切替（Claude Code → Codex → Cursor → Gemini）、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）のジョグ。Page 3 の Tool キーでも切替できます。切替はその場で行われ、Studio の再起動はありません（約20ミリ秒で全キーが付け替わり、上段5キーに新ツールのバッジが0.9秒出てからそのツールのセッションを表示）。右回転=次のツール／左回転=前のツール（循環）。左ダイヤルの押し込みは選択中ツールのピッカー、中ダイヤルの押し込みはモード／履歴／会話ピッカーを開きます。ダイヤルは常駐 <kbd>dial-hotkeys</kbd>（LaunchAgent <code>com.vibe.deck.dialhotkeys</code>）が担当し、<code>install.sh</code> が Swift のビルドと設置まで行います（ダイヤルが Hyper コンボを送り、常駐が bridge に伝える）。Skills / Commands のプロンプトキーは選択中ツールのアプリに貼り付けます。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-done)">
           <h3><span class="en">Auto-focus, then send</span><span class="ja">自動前面化→送出</span></h3>
@@ -501,8 +501,8 @@
       <p class="eyebrow"><span class="en">Deck map</span><span class="ja">デッキマップ</span></p>
       <h2><span class="en">The Vibe Deck OS layout</span><span class="ja">統一レイアウト「Vibe Deck OS」</span></h2>
       <p class="lede">
-        <span class="en">Switch pages and profiles below — this is the actual key map. The top lane row never changes; page flipping is done with the two physical buttons.</span>
-        <span class="ja">下のタブでページとプロファイルを切り替えられます（実際のキー配置図）。上段レーンは常に固定。ページ移動は下段の物理ボタン左右で行います。</span>
+        <span class="en">Switch pages and tools below — this is the actual key map. The top lane row never changes; page flipping is done with the two physical buttons.</span>
+        <span class="ja">下のタブでページとツールを切り替えられます（実際のキー配置図）。上段レーンは常に固定。ページ移動は下段の物理ボタン左右で行います。</span>
       </p>
 
       <div class="deck-controls">
@@ -511,7 +511,7 @@
           <button type="button" data-page="2" aria-pressed="false">Page 2 · SKILLS</button>
           <button type="button" data-page="3" aria-pressed="false">Page 3 · SYSTEM</button>
         </div>
-        <div class="seg seg-tool" role="group" aria-label="Profile">
+        <div class="seg seg-tool" role="group" aria-label="Tool">
           <button type="button" data-tool="claude" aria-pressed="true">Claude Code</button>
           <button type="button" data-tool="codex" aria-pressed="false">Codex</button>
           <button type="button" data-tool="cursor" aria-pressed="false">Cursor</button>
@@ -522,7 +522,7 @@
         <div class="bezel">
           <div class="bezel-head">
             <span>ULANZI · D200X</span>
-            <span class="prof" id="deck-prof">Vibe · Claude Code</span>
+            <span class="prof" id="deck-prof">Vibe Deck · Claude Code</span>
           </div>
 
           <p class="rowlab"><span class="en">Top row — agent lanes (all pages)</span><span class="ja">上段 — エージェントレーン（全ページ共通）</span></p>
@@ -639,8 +639,8 @@
       <p class="eyebrow"><span class="en">Setup</span><span class="ja">セットアップ</span></p>
       <h2><span class="en">Install in one script</span><span class="ja">スクリプト1本でインストール</span></h2>
       <p class="lede">
-        <span class="en">One installer wires the bridge, the plugin, and three ready-made profiles: <em>Vibe · Claude Code</em>, <em>Vibe · Cursor</em>, and the official-style <em>Codex_D200X</em>.</span>
-        <span class="ja">インストーラ1本で、ブリッジ・プラグイン・3つのプリセット（<em>Vibe · Claude Code</em> / <em>Vibe · Cursor</em> / <em>Codex_D200X</em>）を配線します。</span>
+        <span class="en">One installer wires the bridge, the plugin, and one ready-made profile, <em>Vibe Deck</em>, that serves all four tools.</span>
+        <span class="ja">インストーラ1本で、ブリッジ・プラグイン・4ツール共用のプリセット1つ（<em>Vibe Deck</em>）を配線します。</span>
       </p>
       <div class="install-grid">
         <div>
@@ -664,9 +664,9 @@ cd vibe-deck-for-d200x
 <span class="g">./scripts/install.sh</span></pre>
           </div>
           <ol class="steps">
-            <li><span><span class="en"><b>Fully quit and relaunch Ulanzi Studio.</b> Check that the three profiles appear: Vibe · Claude Code / Vibe · Cursor / Codex_D200X.</span><span class="ja"><b>Ulanzi Studio を完全終了→再起動。</b>3つのプロファイル（Vibe · Claude Code / Vibe · Cursor / Codex_D200X）が表示されることを確認。</span></span></li>
+            <li><span><span class="en"><b>Fully quit and relaunch Ulanzi Studio.</b> Check that the <em>Vibe Deck</em> profile appears and is selected (the installer sets it as the current profile).</span><span class="ja"><b>Ulanzi Studio を完全終了→再起動。</b>プロファイル「Vibe Deck」が表示され、選択されていることを確認（インストーラが現在のプロファイルに設定します）。</span></span></li>
             <li><span><span class="en">Allow Ulanzi Studio in <b>System Settings → Privacy &amp; Security → Accessibility</b>.</span><span class="ja"><b>システム設定 → プライバシーとセキュリティ → アクセシビリティ</b>で Ulanzi Studio を許可。</span></span></li>
-            <li><span><span class="en">Also allow <b>Automation</b> (System Events / control of each app) — the verb keys (Accept etc.) and profile switching use it.</span><span class="ja">同じ項目で<b>オートメーション</b>（System Events / 各アプリの制御）も許可 — verb キー（Accept 等）とプロファイル切替が使用します。</span></span></li>
+            <li><span><span class="en">Also allow <b>Automation</b> (System Events / control of each app) — the verb keys (Accept etc.) use it.</span><span class="ja">同じ項目で<b>オートメーション</b>（System Events / 各アプリの制御）も許可 — verb キー（Accept 等）が使用します。</span></span></li>
           </ol>
           <div class="warnbox">
             <p><span class="en"><b>First press:</b> the first time you press a verb key, macOS may show an Automation permission dialog. You must approve it — until then, keys like Accept are silently not sent.</span>
@@ -720,7 +720,7 @@ cd vibe-deck-for-d200x
       <!-- Claude Code -->
       <div class="gpanel on" data-tool="claude">
         <div class="gmeta">
-          <span class="chip"><i style="background:var(--claude)"></i><span class="en">Profile: Vibe · Claude Code — deep purple + orange spark</span><span class="ja">プロファイル: Vibe · Claude Code — 深紫＋オレンジ</span></span>
+          <span class="chip"><i style="background:var(--claude)"></i><span class="en">Theme (profile “Vibe Deck”): Claude Code — deep purple + orange spark</span><span class="ja">テーマ（プロファイル「Vibe Deck」）: Claude Code — 深紫＋オレンジ</span></span>
           <span class="chip"><span class="en">Target: Claude.app (desktop; CLI sessions are also monitored)</span><span class="ja">対象: Claude.app（デスクトップ。CLI セッションも状態監視の対象）</span></span>
         </div>
         <div class="gtable-wrap"><table>
@@ -765,7 +765,7 @@ cd vibe-deck-for-d200x
       <!-- Codex -->
       <div class="gpanel" data-tool="codex">
         <div class="gmeta">
-          <span class="chip"><i style="background:var(--codex)"></i><span class="en">Profile: Codex_D200X — black + teal</span><span class="ja">プロファイル: Codex_D200X — 黒＋ティール</span></span>
+          <span class="chip"><i style="background:var(--codex)"></i><span class="en">Theme (profile “Vibe Deck”): Codex — black + teal</span><span class="ja">テーマ（プロファイル「Vibe Deck」）: Codex — 黒＋ティール</span></span>
           <span class="chip"><span class="en">Target: ChatGPT.app — Codex verb keys require the desktop app</span><span class="ja">対象: ChatGPT.app（デスクトップ）— Codex の操作キーはデスクトップアプリ前提</span></span>
         </div>
         <div class="gtable-wrap"><table>
@@ -810,7 +810,7 @@ cd vibe-deck-for-d200x
       <!-- Cursor -->
       <div class="gpanel" data-tool="cursor">
         <div class="gmeta">
-          <span class="chip"><i style="background:var(--cursor)"></i><span class="en">Profile: Vibe · Cursor — dark IDE + blue</span><span class="ja">プロファイル: Vibe · Cursor — ダークIDE＋青</span></span>
+          <span class="chip"><i style="background:var(--cursor)"></i><span class="en">Theme (profile “Vibe Deck”): Cursor — dark IDE + blue</span><span class="ja">テーマ（プロファイル「Vibe Deck」）: Cursor — ダークIDE＋青</span></span>
           <span class="chip"><span class="en">Target: Cursor.app</span><span class="ja">対象: Cursor.app</span></span>
         </div>
         <div class="gtable-wrap"><table>
@@ -885,9 +885,9 @@ cd vibe-deck-for-d200x
           <span class="ja">オートメーション（System Events）の許可ダイアログです。Ulanzi Studio を必ず許可してください。未許可の間は Accept などの verb キーが送出されません。</span></div>
         </details>
         <details>
-          <summary><span class="en">Tool switching takes about 9 seconds</span><span class="ja">ツール切替に約9秒かかる</span></summary>
-          <div class="body"><span class="en">Ulanzi Studio has no external API for profile switching (both WebSocket and UI scripting were verified not to work on real hardware). So the deck rewrites the config and auto-restarts Studio — about 9 seconds to come back, and the deck goes dark for a few seconds during the switch.</span>
-          <span class="ja">Ulanzi Studio にはプロファイル切替の外部APIが存在しません（WS・UIスクリプト両方とも不可を実機検証済み）。そのため設定書換→Studio 自動再起動で実現しており、復帰まで約9秒かかります。切替中はデッキが数秒消灯します。</span></div>
+          <summary><span class="en">How does tool switching work without restarting Studio?</span><span class="ja">ツール切替で Studio を再起動しないのはなぜ？</span></summary>
+          <div class="body"><span class="en">Ulanzi Studio has no external API for profile switching (verified on real hardware), and relaunching it cost about 10 seconds of dead deck per switch. So there is only one profile, “Vibe Deck”: the bridge holds the active tool and the plugin re-targets every key in place within ~20&nbsp;ms. No Studio restart. One limitation: if the Mac screen is locked, dial hotkeys and keystrokes do nothing (macOS sends input to the lock screen).</span>
+          <span class="ja">Ulanzi Studio にはプロファイル切替の外部APIが存在せず（実機検証済み）、再起動方式では切替のたびに約10秒デッキが無反応になっていました。そこでプロファイルは「Vibe Deck」1つにし、bridge が選択中のツールを保持して、プラグインが全キーを約20ミリ秒でその場で付け替えます。Studio の再起動はありません。制限: Mac の画面がロック中は、ダイヤルのホットキーもキー送出も効きません（macOS が入力をロック画面に送るため）。</span></div>
         </details>
         <details>
           <summary><span class="en">Codex keys don't do anything</span><span class="ja">Codex のキーが効かない</span></summary>
@@ -911,8 +911,8 @@ cd vibe-deck-for-d200x
         </details>
         <details>
           <summary><span class="en">Pages don't flip</span><span class="ja">ページが切り替わらない</span></summary>
-          <div class="body"><span class="en">Check that the two bottom physical buttons are assigned to Studio's standard Previous / Next page, and that the profile has 2+ pages. If not, re-run <code>node scripts/wire-deck.mjs</code> and restart Studio.</span>
-          <span class="ja">下段左右の物理ボタンが Studio 標準の Previous / Next page になっているか、対象プロファイルに Page が2つ以上あるかを確認。ダメなら <code>node scripts/wire-deck.mjs</code> を再実行して Studio を再起動してください。</span></div>
+          <div class="body"><span class="en">Check that the two bottom physical buttons are assigned to Studio's standard Previous / Next page, and that the “Vibe Deck” profile has 2+ pages. If not, re-run <code>node scripts/wire-deck.mjs</code> and restart Studio.</span>
+          <span class="ja">下段左右の物理ボタンが Studio 標準の Previous / Next page になっているか、「Vibe Deck」プロファイルに Page が2つ以上あるかを確認。ダメなら <code>node scripts/wire-deck.mjs</code> を再実行して Studio を再起動してください。</span></div>
         </details>
       </div>
     </div>
@@ -962,7 +962,7 @@ cd vibe-deck-for-d200x
   /* ---------- deck page + tool switching ---------- */
   var deck=document.getElementById("deck");
   var prof=document.getElementById("deck-prof");
-  var profNames={claude:"Vibe · Claude Code",codex:"Codex_D200X",cursor:"Vibe · Cursor"};
+  var profNames={claude:"Vibe Deck · Claude Code",codex:"Vibe Deck · Codex",cursor:"Vibe Deck · Cursor"};
   document.querySelectorAll(".deck-controls .seg button").forEach(function(b){
     b.addEventListener("click",function(){
       var group=b.parentElement;

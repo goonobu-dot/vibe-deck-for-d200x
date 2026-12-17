@@ -19,13 +19,13 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - LCDキー: 5列×3行。キー座標 `x_y` で x=0..4, y=0..2（`3_2` `4_2` 含む。計15枠だが実機は14キー。`4_2` が存在しない場合は使用しない — wire 時に現状プロファイルの既存キー枠を確認して合わせる）
 - 物理ボタン: `0_3`（左）`1_3`（右）→ **Studio標準の page.prev / page.next のまま維持**
 - ダイヤル(Encoder): `2_3`（左）`3_3`（中）`4_3`（右）
-- 対象プロファイル（ProfilesV2 内・実機インストール済み）: `Vibe · Claude Code` / `Codex_D200X` / `Vibe · Cursor`
+- 対象プロファイル（ProfilesV2 内）: **`Vibe Deck` 1つ**（4ツール共用。2026-12-17 改定。以前の `Vibe · Claude Code` / `Codex_D200X` / `Vibe · Cursor` / `Vibe · Gemini` が残っていても同一レイアウトに配線し直す）
 
 ## 統一レイアウト
 
 ### 全ページ共通・上段 y=0 — エージェントレーン
 
-`0_0`〜`4_0`: `com.vibe.deck.status.agent` slot=1..5, tool=<プロファイルのツール>
+`0_0`〜`4_0`: `com.vibe.deck.status.agent` slot=1..5, tool=<bridge が保持する選択中のツール>（切替時は5キーとも新ツールのバッジを0.9秒表示してからセッションを表示）
 （状態色表示。押すと該当ツールのアプリを前面化。既存プラグイン動作）
 
 ### Page 1 — CONTROL
@@ -106,14 +106,24 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 | ダイヤル | 回転 | 押し込み | 実装 |
 |----------|------|----------|------|
-| 左 2_3 | スクロール（下/上） | — | 標準 hotkey knob_* |
-| 中 3_3 | セッション/チャット移動（claude ⌃⇧Tab/⌃Tab・cursor/codex ⌘[/⌘]） | codex のみ ⌘G | 標準 hotkey knob_* |
-| 右 4_3 | 自律軸メニュー（claude ⇧⌘E・codex ⇧⌘P・cursor ⌘/） | Mode（⇧⌘M / ⇧⌘P / ⌘.） | 標準 hotkey knob_* |
+| 左 2_3 **Tool** | ツール切替（右=次 / 左=前。Claude Code → Codex → Cursor → Gemini → 先頭） | 選択中ツールのピッカー（claude Effort ⇧⌘E・codex コマンドメニュー ⇧⌘P・cursor / gemini モデル ⌘/） | Hyper(⌃⌥⇧⌘) コンボ → dial-hotkeys 常駐 → bridge `/tool/*` `/dial/*` → plugin |
+| 中 3_3 **Session** | 前/次セッション（claude ⌃⇧Tab/⌃Tab・codex/cursor ⌘[/⌘]・gemini ⌥↑/⌥↓） | claude Mode ⇧⌘M・codex 履歴 ⌘G・cursor Mode ⌘.・gemini 会話ピッカー ⌘K | 同上（選択中ツールに自動追従） |
+| 右 4_3 **Select** | ↑/↓ | Return | 標準 hotkey（変更なし） |
 
-ツール切替: Page 3 `0_1` の **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたびリングを next 巡回（Studio 自動再起動方式）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
+ツール切替: Page 3 `0_1` の **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたび bridge の `POST /tool/next` で次のツールへ（**その場切替**。バッジ表示は選択中のツール）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
 
-ツール切替リングは `profile-ring.json` に3プロファイル名を書いて限定する
-（`Vibe · Claude Code` / `Codex_D200X` / `Vibe · Cursor`。wire-deck が書き出す）。
+~~ツール切替リングは `profile-ring.json` に3プロファイル名を書いて限定する~~ → **廃止（2026-12-17）**。ツール順は bridge 側の固定順（Claude Code → Codex → Cursor → Gemini → 先頭）。
+
+### 2026-12-17: 単一プロファイル・その場切替
+
+- **理由**: Ulanzi Studio にはプロファイル切替の外部APIが無い（実機検証済み）。旧方式は `CurrentProfile` を書き換えて Studio を再起動しており、切替1回あたり約10秒デッキが無反応・フィードバック無しで、再起動のたびに crashpad／プラグインの補助プロセスが残った。
+- **新方式**: プロファイルは「Vibe Deck」1つ（4ツール共用）。bridge が選択中のツールを保持（永続化）し、plugin が上段レーンと全コントロールキーを約20msでその場で付け替える。Studio は再起動しない。
+- **切替時の表示**: 上段5キーに新ツールのバッジ（例 `Codex`）を0.9秒表示 → そのツールのセッション表示。コントロールキーはツールのテーマ色（Claude=オレンジ / Codex=ティール / Cursor=青 / Gemini=紫）で再描画。Page 3 の Tool キーは選択中ツールのバッジを表示し、押すと切替。
+- **ツール別キー**: Page 3/4 下段左3キーと Help は選択中ツールで意味とアイコンが変わる（対応表は従来どおり）。Skills / Commands のプロンプトキーは選択中ツールのアプリを前面にして貼り付ける。ツールのアプリが既に最前面ならアクティベート待ちなしで即送出。
+- **bridge API**: `GET /deck`、`GET /deck/wait?after=<seq>`（ロングポーリング）、`POST /tool/next|prev`、`POST /tool/set?tool=claude|codex|cursor|gemini`、`POST /dial/<tool_press|session_prev|session_next|session_press>`。POST は `X-Vibe-Deck: 1` 必須。`/profile/next|prev` は別名として残置、`/profile/pending`・`/profile/list` は削除。
+- **プリセット**: `presets/` は「Vibe Deck」のみ（ツール別4種は削除）。install.sh / wire-deck.mjs が「Vibe Deck」を作成して現在のプロファイルにし、旧4プロファイルが残っていれば同一レイアウトに配線し直す。
+- **制限（据え置き）**: Mac の画面ロック中は、ダイヤルのホットキーもキー送出も効かない（macOS が入力をロック画面へ送るため）。
+- 以降の本書中の「プロファイル巡回」「Studio 自動再起動」「`/profile/*`」「既存4プロファイル」の記述は、この改定より前の経緯として読むこと。
 
 ## 翻訳テーブル（plugin.js 内に一元化。キーは osascript System Events keystroke/key code で送出）
 
@@ -151,7 +161,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - verb キーは `vibeAction("com.vibe.deck.status.verb", ...)` + ActionParam `{ verb, tool }` で配線
 - Encoder 2_3/3_3/4_3 に dial アクションを配線（restoreStandardBottomControls の「カスタムを剥がす」対象から新 dial アクションを除外）
 - ~~3_2 の Background(smallwindow) は廃止し →Skills / Summary / ツール固有キーに置換~~ **改訂: 3_2 はハードの小窓バー（時計）と重なるため全ページ Background 予約に戻した（上のレイアウト表が正）**
-- profile-ring.json を3プロファイル名で書き出す
+- ~~profile-ring.json を3プロファイル名で書き出す~~ **廃止（2026-12-17）**: プロファイルは「Vibe Deck」1つ。ツールの選択は bridge が保持する
 - アイコン: 新規 id（plan / refactor / mode / skills / lane 系）を generate-tool-themes.py に追加して3テーマ分生成。既存 id は流用
 
 ## QA（納品前必須）

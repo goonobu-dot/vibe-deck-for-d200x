@@ -16,7 +16,8 @@ Inspired by OpenAI's Codex Micro — and built to go further: one unified layout
 - **Approval flow via Claude Code hooks** — Notification / Stop hooks report to the bridge's `/event` endpoint, so a lane turns orange the moment approval is requested. While a lane is orange, the Accept key itself blinks orange (Armed).
 - **Web dashboard** — `http://127.0.0.1:17823/dashboard` shows every tool's lanes live in a browser on the same Mac.
 - **Auto-focus pipeline** — every action key activates the target app, verifies it is frontmost, then sends the keystroke. No manual focusing.
-- **Three dials + a Tool key** — the left dial rotation switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is an autonomy-menu jog dial (inspired by Codex Micro's effort dial); a dedicated Tool key on Page 3 cycles the tools too. Left-dial tool switching is handled by a small resident (`scripts/dial-hotkeys`, LaunchAgent `com.vibe.deck.dialhotkeys`) that `install.sh` builds and installs: Studio never delivers dial rotation to plugins, so the dial sends Hyper(⌃⌥⇧⌘)+J / L and the resident turns it into a bridge call.
+- **One profile, four tools, instant switching** — a single Studio profile ("Vibe Deck") serves all four tools. The bridge holds the active tool and the plugin re-targets every key in place within ~20 ms: no Ulanzi Studio restart, no dead deck. On a switch the five lane keys briefly (0.9 s) show the new tool's badge, then that tool's sessions, and every control key is repainted in the tool's theme colour. Tool-specific keys and Help change meaning and icon with the tool, and prompt keys (Skills / Commands) paste into the active tool's app (brought to the front first). Keys are sent instantly when that app is already frontmost.
+- **Three dials + a Tool key** — the left dial rotation switches the tool (right = next, left = previous: Claude Code → Codex → Cursor → Gemini → wraps), the middle dial switches sessions/chats, and the right dial is a menu jog dial (↑/↓/Return). Pressing the left dial opens the active tool's picker, pressing the middle dial opens its mode menu / history / conversation picker. A Tool key on Page 3 (showing the active tool's badge) cycles the tools too. The dials are handled by a small resident (`scripts/dial-hotkeys`, LaunchAgent `com.vibe.deck.dialhotkeys`) that `install.sh` builds and installs: Studio never delivers dial events to plugins, so the dial sends a Hyper(⌃⌥⇧⌘) combo and the resident forwards it to the bridge, which tells the plugin to send the right keystroke for the active tool.
 - **Skills page** — 8 shared prompt starters (Plan / Implement / Review / Fix / Test / Explain / Commit / Summary).
 
 ## Status colors — see your agents' state at a glance
@@ -46,7 +47,7 @@ The colors update live (~150 ms paint loop) — e.g. white → blue when the age
 | Page 2 | 8 prompt starters (same on every tool) |
 | Page 3 | Tool switch / Refresh / Settings / Help / Model + per-tool zone |
 | Bottom hardware buttons | Page prev / next |
-| Dials (L / M / R) | Tool switch (rotate; press = model menu) / Session switch / Autonomy menu jog |
+| Dials (L / M / R) | Tool (rotate = next / previous tool; press = the active tool's picker) / Session (rotate = previous / next session; press = mode menu / history / conversation picker) / Select (↑ / ↓ / Return) |
 
 ## Requirements
 
@@ -62,7 +63,9 @@ The colors update live (~150 ms paint loop) — e.g. white → blue when the age
 
 `install.sh` also builds the dial-hotkeys resident with `xcrun swiftc` (needs Xcode Command Line Tools) and installs it as the LaunchAgent `com.vibe.deck.dialhotkeys`; the bridge LaunchAgent restarts itself (`KeepAlive`) if a collector ever hangs.
 
-Then fully quit and restart Ulanzi Studio, and allow **Accessibility** and **Automation (System Events)** for Ulanzi Studio in System Settings → Privacy & Security (a one-time dialog appears on first key press).
+`install.sh` creates one profile named **Vibe Deck** and makes it Studio's current profile (any old per-tool profiles are rewired to the identical layout, so picking one by accident still works).
+
+Then fully quit and restart Ulanzi Studio once, and allow **Accessibility** and **Automation (System Events)** for Ulanzi Studio in System Settings → Privacy & Security (a one-time dialog appears on first key press).
 
 ## Demo mode
 
@@ -72,7 +75,7 @@ VIBE_DECK_DEMO=1 ./scripts/start-bridge.sh   # separate port 17824; the real bri
 
 All lanes cycle through every status color every 2.5 s.
 
-## Rewire after profile changes
+## Rewire the profile
 
 ```bash
 python3 scripts/generate-icons.py
@@ -92,7 +95,9 @@ Ulanzi D200X を Claude Code / Codex / Cursor / Gemini（Antigravity）の**エ�
 
 **承認フロー**: Claude Code の Notification / Stop フックが bridge の `/event` に通知し、承認要求の瞬間に確実に橙になります。橙の間は Accept キー自体がオレンジ点滅（Armed）。橙以外でのガード阻止時は送出せず、警告音＋キーの赤フラッシュで知らせます。レーン押下は既読化＋フォーカスで、Cursor は `cursor://` ディープリンクで該当プロジェクトのウィンドウへ直接ジャンプします。Web ダッシュボード（`http://127.0.0.1:17823/dashboard`）で全ツールのレーンをブラウザからもライブ表示できます。
 
-- **導入**: `./scripts/install.sh` → Ulanzi Studio を完全再起動 → アクセシビリティ／オートメーションを許可
+- **1プロファイルで4ツール**: プロファイル「Vibe Deck」1つで4ツールを担当します。ツール切替（左ダイヤル回転／Page 3 の Tool キー）は Studio を再起動せず、約20ミリ秒で全キーが付け替わります（切替の瞬間、上段5キーに新ツールのバッジが0.9秒出てからそのツールのセッションを表示。コントロールキーはツールのテーマ色に）。左ダイヤル=ツール切替（回転）／選択中ツールのピッカー（押し込み）、中ダイヤル=セッション移動／モード・履歴・会話ピッカー、右ダイヤル=↑/↓/Return。Skills / Commands のプロンプトキーは選択中のツールのアプリに貼り付けます。
+- **導入**: `./scripts/install.sh`（プロファイル「Vibe Deck」を作成して現在のプロファイルに設定）→ Ulanzi Studio を完全再起動（初回のみ）→ アクセシビリティ／オートメーションを許可
+- **制限**: Mac の画面がロック中は、ダイヤルのホットキーもキー送出も効きません（macOS が入力をロック画面に送るため）
 - **説明書**: [取扱説明書](docs/取扱説明書.md) / [クイックリファレンス](docs/クイックリファレンス.md)
 - **ツール別操作ガイド**: [Claude Code](docs/操作ガイド-ClaudeCode.md) · [Codex](docs/操作ガイド-Codex.md) · [Cursor](docs/操作ガイド-Cursor.md) · [Gemini](docs/操作ガイド-Gemini.md)
 - **Web版マニュアル（日英）**: https://goonobu-dot.github.io/vibe-deck-for-d200x/
