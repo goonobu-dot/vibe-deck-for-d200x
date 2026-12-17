@@ -1,5 +1,5 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -8,20 +8,29 @@ import type { FocusAction, RawAgent } from "../types.js";
 import { invalidateStatus } from "../lib/cache.js";
 import { decodeProjectDirCached } from "../lib/projectpath.js";
 import type { AdapterResult, ToolAdapter } from "./types.js";
+import { warnLimited } from "./claude.js";
 
 const execFileAsync = promisify(execFile);
 const CURSOR_HOME = join(homedir(), ".cursor");
 const PROJECTS = join(CURSOR_HOME, "projects");
 
+/** How the transcript ends — independent of age, so it can be cached. */
+export type CursorKind =
+  | "needs_input"
+  | "error"
+  | "done"
+  | "turn_open"
+  | "empty";
+
 type FileCache = {
+  size: number;
   mtime: number;
-  lines: string[];
-  state: RawAgent["state"];
+  kind: CursorKind;
   title: string;
 };
 
 const fileCache = new Map<string, FileCache>();
-let transcriptIndex: { file: string; mtime: number }[] = [];
+let transcriptIndex: { file: string; mtime: number; size: number }[] = [];
 let indexAt = 0;
 let watchers: FSWatcher[] = [];
 let watchBooted = false;
@@ -35,15 +44,25 @@ function scheduleReindex(): void {
   }, 80);
 }
 
+const RUNNING_TTL_MS = 10_000;
+let runningCache: { at: number; value: boolean } | null = null;
+
+/** Only consulted when no transcript exists, and at most every 10 s. */
 async function cursorRunning(): Promise<boolean> {
+  if (runningCache && Date.now() - runningCache.at < RUNNING_TTL_MS) {
+    return runningCache.value;
+  }
+  let value = false;
   try {
     const { stdout } = await execFileAsync("pgrep", ["-lf", "Cursor"], {
       timeout: 800,
     });
-    return /Cursor\.app|Cursor Helper/i.test(stdout);
+    value = /Cursor\.app|Cursor Helper/i.test(stdout);
   } catch {
-    return false;
+    value = false; // pgrep exits 1 when nothing matches
   }
+  runningCache = { at: Date.now(), value };
+  return value;
 }
 
 async function walkJsonl(dir: string, out: string[], depth = 0): Promise<void> {
@@ -51,7 +70,11 @@ async function walkJsonl(dir: string, out: string[], depth = 0): Promise<void> {
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      warnLimited("cursor walk readdir", err);
+    }
     return;
   }
   for (const e of entries) {
@@ -61,37 +84,48 @@ async function walkJsonl(dir: string, out: string[], depth = 0): Promise<void> {
   }
 }
 
+const STALE_MS = 1000 * 60 * 60 * 6;
+
 async function rebuildIndex(): Promise<void> {
   if (!existsSync(PROJECTS)) {
     transcriptIndex = [];
     indexAt = Date.now();
     return;
   }
-  const files: string[] = [];
   let projects: string[] = [];
   try {
-    projects = (await readdir(PROJECTS)).slice(0, 80);
-  } catch {
+    projects = await readdir(PROJECTS);
+  } catch (err) {
+    warnLimited("cursor projects readdir", err);
     transcriptIndex = [];
     indexAt = Date.now();
     return;
   }
-  for (const proj of projects) {
-    const dir = join(PROJECTS, proj, "agent-transcripts");
-    if (!existsSync(dir)) continue;
-    await walkJsonl(dir, files);
+  // No count cap: the project list is old-first/alphabetical, so any slice
+  // dropped the freshest sessions. The cutoff is the transcript mtime.
+  const files: string[] = [];
+  const BATCH = 32;
+  for (let i = 0; i < projects.length; i += BATCH) {
+    await Promise.all(
+      projects
+        .slice(i, i + BATCH)
+        .map((proj) => walkJsonl(join(PROJECTS, proj, "agent-transcripts"), files)),
+    );
   }
 
-  const ranked: { file: string; mtime: number }[] = [];
+  const ranked: { file: string; mtime: number; size: number }[] = [];
   const live = new Set<string>();
+  const now = Date.now();
   for (const file of files) {
     try {
       const st = await stat(file);
-      if (Date.now() - st.mtimeMs > 1000 * 60 * 60 * 6) continue;
-      ranked.push({ file, mtime: st.mtimeMs });
+      if (now - st.mtimeMs > STALE_MS) continue;
+      ranked.push({ file, mtime: st.mtimeMs, size: st.size });
       live.add(file);
-    } catch {
-      // ignore
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        warnLimited("cursor stat", err);
+      }
     }
   }
   ranked.sort((a, b) => b.mtime - a.mtime);
@@ -112,6 +146,16 @@ function ensureWatchers(): void {
       if (filename && !String(filename).endsWith(".jsonl")) return;
       scheduleReindex();
     });
+    // An unhandled FSWatcher "error" event kills the whole process.
+    root.on("error", (err) => {
+      warnLimited("cursor watcher", err);
+      try {
+        root.close();
+      } catch {
+        // ignore
+      }
+      watchers = watchers.filter((w) => w !== root);
+    });
     watchers.push(root);
   } catch {
     // recursive watch unsupported — fall back to periodic reindex
@@ -120,44 +164,64 @@ function ensureWatchers(): void {
 
 /** done を維持する時間（未確認の完了を残す — plugin 側が 90 秒超を深緑表示）。 */
 const DONE_HOLD_SEC = 60 * 30;
+/** A turn with no turn_ended yet may run silently this long. */
+const OPEN_TURN_SEC = 60 * 30;
 
-function inferState(lines: string[], ageSec: number): RawAgent["state"] {
-  const last = (lines[lines.length - 1] || "").toLowerCase();
-  const prev = (lines[lines.length - 2] || "").toLowerCase();
+const NEEDS_INPUT_MARKERS = new Set([
+  "needs_input",
+  "waiting_for_user",
+  "awaiting_approval",
+  "approval_requested",
+]);
 
-  if (/turn_ended/.test(last) && /error|fail/.test(last)) return "error";
-  // Explicit field/event only — avoid free-text words like "question"/"approval".
-  if (
-    /"needs_input"|needs_input|waiting_for_user|awaiting_approval|approval_requested/.test(
-      last,
-    )
-  ) {
-    return "needs_input";
+/**
+ * Classify the transcript by its last parseable JSON line, using fields only —
+ * never a regex over free text (assistant prose can contain any word).
+ * `{"type":"turn_ended","status":"success|error|aborted"}` closes a turn;
+ * anything after the last such line (user / assistant / tool) is an open turn.
+ */
+export function classifyLines(lines: string[]): CursorKind {
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 6); i -= 1) {
+    let obj: unknown;
+    try {
+      obj = JSON.parse(lines[i]);
+    } catch {
+      continue; // partial write at the tail — look one line back
+    }
+    if (!obj || typeof obj !== "object") continue;
+    const o = obj as Record<string, unknown>;
+    const marker = [o.type, o.status, o.event]
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => v.toLowerCase());
+    if (marker.some((m) => NEEDS_INPUT_MARKERS.has(m))) return "needs_input";
+    if (o.type === "turn_ended") {
+      return String(o.status || "").toLowerCase() === "error" ? "error" : "done";
+    }
+    return "turn_open";
   }
+  return "empty";
+}
 
-  if (/role":"user"|user_query/.test(last)) {
-    return ageSec <= 60 * 30 ? "thinking" : "idle";
+export function stateFromKind(
+  kind: CursorKind,
+  ageSec: number,
+): RawAgent["state"] {
+  switch (kind) {
+    case "error":
+      return ageSec <= DONE_HOLD_SEC ? "error" : "idle";
+    case "needs_input":
+      return ageSec <= DONE_HOLD_SEC ? "needs_input" : "idle";
+    case "done":
+      return ageSec <= DONE_HOLD_SEC ? "done" : "idle";
+    case "turn_open":
+      return ageSec <= OPEN_TURN_SEC ? "thinking" : "idle";
+    default:
+      return "idle";
   }
+}
 
-  if (/role":"assistant"|tool_call|function_call/.test(last) && ageSec <= 15) {
-    return "thinking";
-  }
-
-  if (/turn_ended/.test(last)) {
-    if (ageSec <= DONE_HOLD_SEC) return "done";
-    return "idle";
-  }
-
-  if (/role":"assistant"/.test(last) && ageSec <= DONE_HOLD_SEC) return "done";
-  if (
-    /role":"assistant"/.test(prev) &&
-    /turn_ended/.test(last) &&
-    ageSec <= DONE_HOLD_SEC
-  ) {
-    return "done";
-  }
-
-  return "idle";
+export function inferState(lines: string[], ageSec: number): RawAgent["state"] {
+  return stateFromKind(classifyLines(lines), ageSec);
 }
 
 /** Project folder name first (user preference); query words only when the
@@ -204,40 +268,73 @@ function focusActionForFile(file: string): FocusAction {
   return { kind: "activate_app", payload: "Cursor" };
 }
 
-async function readCached(file: string, mtime: number): Promise<FileCache | null> {
-  const hit = fileCache.get(file);
-  if (hit && hit.mtime === mtime) return hit;
+const TAIL_BYTES = 128_000;
+const HEAD_BYTES = 64_000;
+
+async function readRange(
+  file: string,
+  start: number,
+  length: number,
+): Promise<string> {
+  const fh = await open(file, "r");
   try {
-    const text = await readFile(file, "utf8");
-    const lines = text.trim().split(/\n+/);
-    const ageSec = (Date.now() - mtime) / 1000;
-    const state = inferState(lines, ageSec);
+    const buf = Buffer.alloc(length);
+    const { bytesRead } = await fh.read(buf, 0, length, start);
+    return buf.toString("utf8", 0, bytesRead);
+  } finally {
+    await fh.close();
+  }
+}
+
+async function readCached(
+  file: string,
+  mtime: number,
+  size: number,
+): Promise<FileCache | null> {
+  const hit = fileCache.get(file);
+  if (hit && hit.mtime === mtime && hit.size === size) return hit;
+  try {
+    // State needs only the tail; the head is read only to title anonymous
+    // epoch-id projects.
+    const start = Math.max(0, size - TAIL_BYTES);
+    let tail = await readRange(file, start, Math.min(size, TAIL_BYTES));
+    if (start > 0) tail = tail.slice(tail.indexOf("\n") + 1);
+    const tailLines = tail.trim().split(/\n+/).filter(Boolean);
+    const proj = file.split("/projects/")[1]?.split("/")[0] ?? "";
+    const headLines = /^\d{13}$/.test(proj)
+      ? (await readRange(file, 0, Math.min(size, HEAD_BYTES)))
+          .split(/\n+/)
+          .slice(0, 3)
+      : [];
     const entry: FileCache = {
+      size,
       mtime,
-      lines,
-      state,
-      title: titleFromTranscript(lines, file),
+      kind: classifyLines(tailLines),
+      title: titleFromTranscript(headLines, file),
     };
     fileCache.set(file, entry);
     return entry;
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      warnLimited("cursor read", err);
+    }
     return null;
   }
 }
 
 async function agentsFromTranscripts(): Promise<RawAgent[]> {
   ensureWatchers();
-  if (Date.now() - indexAt > 5000 || !transcriptIndex.length) {
+  if (indexAt === 0 || Date.now() - indexAt > 5000) {
     await rebuildIndex();
   }
 
   const agents: RawAgent[] = [];
   for (const item of transcriptIndex.slice(0, 8)) {
-    const cached = await readCached(item.file, item.mtime);
+    const cached = await readCached(item.file, item.mtime, item.size);
     if (!cached) continue;
     // Recompute state from age even if file unchanged (done→idle expiry).
     const ageSec = (Date.now() - item.mtime) / 1000;
-    const state = inferState(cached.lines, ageSec);
+    const state = stateFromKind(cached.kind, ageSec);
     agents.push({
       id: item.file,
       title: cached.title,
@@ -252,10 +349,7 @@ async function agentsFromTranscripts(): Promise<RawAgent[]> {
 export const cursorAdapter: ToolAdapter = {
   tool: "cursor",
   async collect(): Promise<AdapterResult> {
-    const [running, fromTranscripts] = await Promise.all([
-      cursorRunning(),
-      agentsFromTranscripts(),
-    ]);
+    const fromTranscripts = await agentsFromTranscripts();
 
     if (fromTranscripts.length) {
       const active = fromTranscripts.some((a) => a.state !== "idle");
@@ -269,7 +363,7 @@ export const cursorAdapter: ToolAdapter = {
       };
     }
 
-    if (running) {
+    if (await cursorRunning()) {
       return {
         tool: "cursor",
         agents: [

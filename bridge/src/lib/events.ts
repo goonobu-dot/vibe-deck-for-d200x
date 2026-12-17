@@ -19,17 +19,31 @@ const SUPERSEDE_MS = 2000;
 
 const events = new Map<ToolId, ToolEvent[]>();
 
+/** Test seam. */
+export function resetEvents(): void {
+  events.clear();
+}
+
 export function recordEvent(
   tool: ToolId,
   state: ToolEvent["state"],
   sessionId: string,
 ): void {
+  // An event without a session id cannot be tied to anything — never store it.
+  if (!sessionId) return;
   const list = events.get(tool) ?? [];
   const kept = list.filter(
     (e) => e.sessionId !== sessionId && Date.now() - e.at < TTL_MS,
   );
   kept.push({ state, at: Date.now(), sessionId });
   events.set(tool, kept);
+}
+
+/** The id itself, or a transcript path whose file name is exactly the id. */
+function matchesSession(agentId: string, sessionId: string): boolean {
+  if (agentId === sessionId) return true;
+  const base = agentId.split("/").pop() ?? "";
+  return base === sessionId || base === `${sessionId}.jsonl`;
 }
 
 /** Mutates agent states where a live hook event outranks inference. */
@@ -40,9 +54,8 @@ export function applyEvents(tool: ToolId, agents: AgentSnapshot[]): void {
   const live: ToolEvent[] = [];
   for (const ev of list) {
     if (now - ev.at >= TTL_MS) continue;
-    const agent = ev.sessionId
-      ? agents.find((a) => String(a.id).includes(ev.sessionId))
-      : undefined;
+    // Exact match only: a substring match painted unrelated sessions.
+    const agent = agents.find((a) => matchesSession(String(a.id), ev.sessionId));
     if (!agent) {
       live.push(ev);
       continue;

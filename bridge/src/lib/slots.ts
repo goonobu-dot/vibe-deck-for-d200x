@@ -85,8 +85,9 @@ export function assignSlots(
   const visible = Math.min(VISIBLE_SLOTS, maxSlots);
   for (const agent of picked) {
     if (!isBusy(agent)) continue;
+    // picked.length <= maxSlots, so every picked agent already holds a lane.
     const slot = lanes.get(agent.id);
-    if (slot && slot <= visible) continue;
+    if (!slot || slot <= visible) continue;
     let victimSlot = 0;
     let victim: RawAgent | undefined;
     for (let s = 1; s <= visible; s += 1) {
@@ -108,13 +109,9 @@ export function assignSlots(
     }
     if (!victimSlot) continue; // every visible lane is busy — leave as is
     if (victim) {
-      if (slot) {
-        bySlot.set(slot, victim);
-        lanes.set(victim.id, slot);
-      } else {
-        bySlot.delete(victimSlot);
-        lanes.delete(victim.id);
-      }
+      // Swap: the displaced lane moves to the slot the busy agent vacates.
+      bySlot.set(slot, victim);
+      lanes.set(victim.id, slot);
     }
     bySlot.set(victimSlot, agent);
     lanes.set(agent.id, victimSlot);

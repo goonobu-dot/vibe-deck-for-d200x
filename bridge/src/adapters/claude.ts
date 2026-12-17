@@ -18,6 +18,33 @@ const DESKTOP_SESSIONS = join(
 const TAIL_BYTES = 512_000;
 const TAIL_LINES = 80;
 
+/**
+ * Swallowed collector errors used to vanish silently. Report each distinct
+ * source a few times to stderr, then go quiet so a persistent fault cannot
+ * flood the log.
+ */
+const WARN_LIMIT = 5;
+const warnCounts = new Map<string, number>();
+
+export function warnLimited(where: string, err: unknown): void {
+  const n = (warnCounts.get(where) ?? 0) + 1;
+  warnCounts.set(where, n);
+  if (n > WARN_LIMIT) return;
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  const msg = err instanceof Error ? err.message : String(err);
+  const tail = n === WARN_LIMIT ? " (further messages suppressed)" : "";
+  process.stderr.write(
+    `[vibe-deck] ${where}: ${code ? `${code} ` : ""}${msg}${tail}\n`,
+  );
+}
+
+/** ENOENT just means a file vanished between readdir and stat — not a fault. */
+function warnUnlessGone(where: string, err: unknown): void {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  if (code === "ENOENT" || code === "ENOTDIR") return;
+  warnLimited(where, err);
+}
+
 let watchBooted = false;
 let watcher: FSWatcher | null = null;
 let reindexTimer: ReturnType<typeof setTimeout> | null = null;
@@ -64,13 +91,24 @@ function ensureWatcher(): void {
   }
 }
 
-function ageState(
+/** thinking silence limit: 5 min, or 30 min while a tool call awaits its result
+ * (long builds, approval waits). */
+const THINKING_SILENCE_SEC = 300;
+const PENDING_TOOL_SILENCE_SEC = 60 * 30;
+
+export function ageState(
   state: Exclude<AgentState, "empty">,
   ageSec: number,
+  pending = false,
 ): Exclude<AgentState, "empty"> {
   // done は 30 分保持（未確認の完了 — plugin 側が 90 秒超を深緑 done_old 表示）。
   if (state === "done" && ageSec > 60 * 30) return "idle";
-  if (state === "thinking" && ageSec > 300) return "idle";
+  if (
+    state === "thinking" &&
+    ageSec > (pending ? PENDING_TOOL_SILENCE_SEC : THINKING_SILENCE_SEC)
+  ) {
+    return "idle";
+  }
   if (state === "needs_input" && ageSec > 60 * 30) return "idle";
   return state;
 }
@@ -84,7 +122,8 @@ async function walkJsonl(
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (err) {
+    warnUnlessGone("claude walk readdir", err);
     return;
   }
   for (const entry of entries) {
@@ -97,8 +136,8 @@ async function walkJsonl(
         // Ignore stale history (keep active desktop + recent CLI work).
         if (Date.now() - st.mtimeMs > 1000 * 60 * 60 * 12) continue;
         out.push({ file: full, mtime: st.mtimeMs, size: st.size });
-      } catch {
-        // ignore
+      } catch (err) {
+        warnUnlessGone("claude walk stat", err);
       }
     }
   }
@@ -144,6 +183,9 @@ type Parsed = {
   title: string;
   /** needs_input のみ: 末尾 assistant tool_use の要約（最大30字）. */
   detail?: string;
+  /** The trailing assistant tool_use has no result yet (tool running or
+   * awaiting approval) — silence is expected, so thinking is held longer. */
+  pending?: boolean;
 };
 
 const DETAIL_MAX_CHARS = 30;
@@ -205,6 +247,7 @@ export function inferFromLines(lines: string[], fallbackTitle: string): Parsed {
   let title = fallbackTitle;
   let saw = false;
   let lastToolUse: { name: string; input: unknown } | null = null;
+  let pending = false;
 
   for (const line of lines) {
     let obj: Record<string, unknown>;
@@ -258,6 +301,7 @@ export function inferFromLines(lines: string[], fallbackTitle: string): Parsed {
       lastToolUse = lastUse
         ? { name: String(lastUse.name || ""), input: lastUse.input }
         : null;
+      pending = toolUses.length > 0;
       if (
         toolNames.some((n) => /AskUserQuestion|AskUser|Permission/i.test(n))
       ) {
@@ -278,17 +322,15 @@ export function inferFromLines(lines: string[], fallbackTitle: string): Parsed {
 
     if (type === "user") {
       saw = true;
-      // toolUseResult = tool finished; agent usually continues → thinking.
-      // bare user prompt also means a turn is starting.
-      if (obj.toolUseResult !== undefined) {
-        state = "thinking";
-      } else {
-        state = "thinking";
-      }
+      // A tool result (agent continues) and a bare user prompt (a turn is
+      // starting) both mean thinking, with nothing pending.
+      state = "thinking";
+      pending = false;
     }
   }
 
   if (!saw) state = "idle";
+  const pendingFlag = pending && state === "thinking" ? { pending: true } : {};
   // Keep the pending tool_use summary for thinking too: a Notification-hook
   // event can flip thinking → needs_input at the server layer, and the card
   // then needs to say what is awaiting approval.
@@ -297,13 +339,25 @@ export function inferFromLines(lines: string[], fallbackTitle: string): Parsed {
       state,
       title,
       detail: summarizeToolUse(lastToolUse.name, lastToolUse.input),
+      ...pendingFlag,
     };
   }
-  return { state, title };
+  return { state, title, ...pendingFlag };
 }
 
-async function loadDesktopTitles(): Promise<Map<string, string>> {
+/** Rarely-changing name sources are re-read at most this often. */
+const NAME_CACHE_TTL_MS = 30_000;
+/** One filesystem walk serves every poll inside this window. */
+const SCAN_TTL_MS = 3000;
+
+let desktopTitleCache: { at: number; map: Map<string, string> } | null = null;
+
+async function loadDesktopTitles(now = Date.now()): Promise<Map<string, string>> {
+  if (desktopTitleCache && now - desktopTitleCache.at < NAME_CACHE_TTL_MS) {
+    return desktopTitleCache.map;
+  }
   const map = new Map<string, string>();
+  desktopTitleCache = { at: now, map };
   if (!existsSync(DESKTOP_SESSIONS)) return map;
   const files: string[] = [];
   async function walk(dir: string, depth = 0): Promise<void> {
@@ -311,7 +365,8 @@ async function loadDesktopTitles(): Promise<Map<string, string>> {
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      warnUnlessGone("claude desktop readdir", err);
       return;
     }
     for (const e of entries) {
@@ -321,7 +376,17 @@ async function loadDesktopTitles(): Promise<Map<string, string>> {
     }
   }
   await walk(DESKTOP_SESSIONS);
-  for (const file of files.slice(0, 200)) {
+  // Newest first, so the cap drops the oldest sessions rather than random ones.
+  const dated: { file: string; mtime: number }[] = [];
+  for (const file of files) {
+    try {
+      dated.push({ file, mtime: (await stat(file)).mtimeMs });
+    } catch (err) {
+      warnUnlessGone("claude desktop stat", err);
+    }
+  }
+  dated.sort((a, b) => b.mtime - a.mtime);
+  for (const { file } of dated.slice(0, 200)) {
     try {
       const raw = JSON.parse(await readFile(file, "utf8")) as Record<
         string,
@@ -330,20 +395,27 @@ async function loadDesktopTitles(): Promise<Map<string, string>> {
       const cliId = String(raw.cliSessionId || "");
       const title = String(raw.title || "");
       if (cliId && title) map.set(cliId, title.slice(0, 40));
-    } catch {
-      // ignore
+    } catch (err) {
+      warnUnlessGone("claude desktop session json", err);
     }
   }
   return map;
 }
 
-async function loadSessionMetaNames(): Promise<Map<string, string>> {
+let metaNameCache: { at: number; map: Map<string, string> } | null = null;
+
+async function loadSessionMetaNames(now = Date.now()): Promise<Map<string, string>> {
+  if (metaNameCache && now - metaNameCache.at < NAME_CACHE_TTL_MS) {
+    return metaNameCache.map;
+  }
   const map = new Map<string, string>();
+  metaNameCache = { at: now, map };
   if (!existsSync(SESSIONS_META)) return map;
   let entries;
   try {
     entries = await readdir(SESSIONS_META);
-  } catch {
+  } catch (err) {
+    warnUnlessGone("claude sessions readdir", err);
     return map;
   }
   for (const name of entries) {
@@ -355,36 +427,115 @@ async function loadSessionMetaNames(): Promise<Map<string, string>> {
       const id = String(raw.sessionId || "");
       const label = String(raw.name || raw.cwd || "");
       if (id && label) map.set(id, label.slice(0, 40));
-    } catch {
-      // ignore
+    } catch (err) {
+      warnUnlessGone("claude sessions json", err);
     }
   }
   return map;
 }
 
-/** A subagent transcript touched this recently means it is still running.
- * Generous: an agent on one long tool call can stay silent for a while. */
-const SUBAGENT_LIVE_MS = 90_000;
+/**
+ * A subagent / background-task file counts as running if it GREW within this
+ * window. Growth is sampled at poll time, so a subagent that is silent for a
+ * few seconds (one long tool call) must not flip the lane blue → green → blue.
+ */
+const LIVE_HOLD_MS = 75_000;
+/** First sighting has no growth to compare; trust a very fresh mtime only. */
+const FIRST_SIGHT_FRESH_MS = 10_000;
 
 /** Harness scratch root: /private/tmp/claude-<uid>/<project>/<session>/tasks */
 const TASK_ROOT = process.env.VIBE_DECK_TASK_ROOT || "/private/tmp";
 
 /**
+ * Liveness by GROWTH, not mtime: Claude Code re-touches finished subagent
+ * transcripts (all 9 of a long session showed "now" as their mtime), so a
+ * timestamp check reported dead agents as running. Per file we remember
+ *   liveAt     — when it last gained bytes (alive for LIVE_HOLD_MS after),
+ *   activityAt — the same moment, used as the session's activity time so a
+ *                re-touched finished record never looks fresh.
+ * On growth the moment is the file's mtime (the real write time), capped at
+ * now, so hook events (which carry a precise time) are not wrongly superseded
+ * by the poll's sampling lag. First sighting: activity = mtime; alive only
+ * when mtime is within FIRST_SIGHT_FRESH_MS.
+ */
+export class GrowthTracker {
+  private seen = new Map<
+    string,
+    { size: number; liveAt: number; activityAt: number }
+  >();
+
+  observe(
+    file: string,
+    size: number,
+    mtime: number,
+    now = Date.now(),
+  ): { live: boolean; activityAt: number } {
+    let rec = this.seen.get(file);
+    if (!rec) {
+      rec = {
+        size,
+        liveAt: now - mtime <= FIRST_SIGHT_FRESH_MS ? mtime : 0,
+        activityAt: mtime,
+      };
+      this.seen.set(file, rec);
+    } else {
+      if (size > rec.size) {
+        const at = Math.min(now, mtime);
+        rec.liveAt = at;
+        rec.activityAt = at;
+      }
+      rec.size = size;
+    }
+    return { live: now - rec.liveAt <= LIVE_HOLD_MS, activityAt: rec.activityAt };
+  }
+
+  /** Forget every file not in `keep` — without this the map grows forever. */
+  sweep(keep: Set<string>): void {
+    for (const key of this.seen.keys()) {
+      if (!keep.has(key)) this.seen.delete(key);
+    }
+  }
+
+  clear(): void {
+    this.seen.clear();
+  }
+
+  get size(): number {
+    return this.seen.size;
+  }
+}
+
+const transcriptGrowth = new GrowthTracker();
+const taskGrowth = new GrowthTracker();
+
+/** Test seam. */
+export function resetGrowthTracking(): void {
+  transcriptGrowth.clear();
+  taskGrowth.clear();
+  scanCache = null;
+  taskScan = null;
+  parseCache.clear();
+}
+
+type FileStat = { file: string; mtime: number; size: number };
+
+/**
  * Background bash tasks never touch the transcript, so a session running one
  * looks idle. Their output files live under the harness scratch dir keyed by
- * session id — a recently written one means the session is still busy.
+ * session id — a growing one means the session is still busy.
  */
 const TASK_SCAN_TTL_MS = 5000;
 let taskScan: { at: number; busy: Set<string> } | null = null;
 
 /**
- * ONE scan per few seconds builds the set of session ids with a freshly
- * written background-task output. Scanning per session on every poll walked
- * the whole scratch tree and wedged the collector — never do that again.
+ * ONE scan per few seconds builds the set of session ids with a growing
+ * background-task output. Scanning per session on every poll walked the whole
+ * scratch tree and wedged the collector — never do that again.
  */
 async function busyBackgroundSessions(now = Date.now()): Promise<Set<string>> {
   if (taskScan && now - taskScan.at < TASK_SCAN_TTL_MS) return taskScan.busy;
   const busy = new Set<string>();
+  const seenFiles = new Set<string>();
   try {
     const roots = (await readdir(TASK_ROOT)).filter((n) =>
       n.startsWith("claude-"),
@@ -407,7 +558,6 @@ async function busyBackgroundSessions(now = Date.now()): Promise<Set<string>> {
         }
         for (const session of sessions) {
           const dir = join(projectDir, session, "tasks");
-          if (!existsSync(dir)) continue;
           let entries: string[];
           try {
             entries = await readdir(dir);
@@ -419,116 +569,136 @@ async function busyBackgroundSessions(now = Date.now()): Promise<Set<string>> {
             try {
               const full = join(dir, name);
               const st = await stat(full);
-              // Same growth rule as subagents: a finished task's file can
-              // still carry a fresh mtime.
-              if (
-                now - st.mtimeMs <= SUBAGENT_LIVE_MS &&
-                isGrowing(full, st.size, now)
-              ) {
+              seenFiles.add(full);
+              if (taskGrowth.observe(full, st.size, st.mtimeMs, now).live) {
                 busy.add(session);
-                break;
               }
-            } catch {
-              // ignore
+            } catch (err) {
+              warnUnlessGone("claude task stat", err);
             }
           }
         }
       }
     }
-  } catch {
+  } catch (err) {
     // scratch root unavailable — treat as "nothing running"
+    warnUnlessGone("claude task scan", err);
   }
+  taskGrowth.sweep(seenFiles);
   taskScan = { at: now, busy };
   return busy;
-}
-
-/**
- * Liveness by GROWTH, not mtime: Claude Code re-touches finished subagent
- * transcripts (all 9 of a long session showed "now" as their mtime), so a
- * timestamp check reported dead agents as running and the lane never went
- * green. A transcript that gained bytes since the previous poll is alive.
- */
-type FileStat = { file: string; mtime: number; size: number };
-
-const sizeSeen = new Map<string, { size: number; at: number }>();
-const GROWTH_WINDOW_MS = 120_000;
-
-/** Test seam. */
-export function resetGrowthTracking(): void {
-  sizeSeen.clear();
-}
-
-export function isGrowing(
-  file: string,
-  size: number,
-  now = Date.now(),
-): boolean {
-  const prev = sizeSeen.get(file);
-  sizeSeen.set(file, { size, at: now });
-  if (!prev) return false; // first sighting proves nothing
-  if (now - prev.at > GROWTH_WINDOW_MS) return false;
-  return size > prev.size;
 }
 
 export function countLiveSubagents(files: FileStat[], now = Date.now()): number {
   let live = 0;
   for (const f of files) {
     if (!basename(f.file).startsWith("agent-")) continue;
-    if (isGrowing(f.file, f.size, now)) live += 1;
+    if (transcriptGrowth.observe(f.file, f.size, f.mtime, now).live) live += 1;
   }
   return live;
 }
 
+/** Latest growth (or first-seen mtime) among a session's files. */
+export function sessionActivityAt(files: FileStat[], now = Date.now()): number {
+  let at = 0;
+  for (const f of files) {
+    const a = transcriptGrowth.observe(f.file, f.size, f.mtime, now).activityAt;
+    if (a > at) at = a;
+  }
+  return at;
+}
+
+/** The session's own transcript decides state; subagent files only count. */
+export function pickParentFile(id: string, files: FileStat[]): FileStat | undefined {
+  const parent = files.find((f) => basename(f.file) === `${id}.jsonl`);
+  if (parent) return parent;
+  const own = files.filter((f) => !basename(f.file).startsWith("agent-"));
+  const pool = own.length ? own : files;
+  return [...pool].sort((a, b) => b.mtime - a.mtime)[0];
+}
+
+let scanCache: { at: number; files: FileStat[] } | null = null;
+
+async function scanTranscripts(now = Date.now()): Promise<FileStat[]> {
+  if (scanCache && now - scanCache.at < SCAN_TTL_MS) return scanCache.files;
+  const files: FileStat[] = [];
+  await walkJsonl(PROJECTS, files);
+  const present = new Set(files.map((f) => f.file));
+  transcriptGrowth.sweep(present);
+  for (const key of parseCache.keys()) {
+    if (!present.has(key)) parseCache.delete(key);
+  }
+  scanCache = { at: now, files };
+  return files;
+}
+
+/** Tail parse keyed by (file, size, mtime): unchanged files are never re-read. */
+const parseCache = new Map<
+  string,
+  { size: number; mtime: number; parsed: Parsed }
+>();
+
+async function parseFileCached(f: FileStat): Promise<Parsed | null> {
+  const hit = parseCache.get(f.file);
+  if (hit && hit.size === f.size && hit.mtime === f.mtime) return hit.parsed;
+  let text: string;
+  try {
+    text = await readTail(f.file);
+  } catch (err) {
+    warnUnlessGone("claude readTail", err);
+    return null;
+  }
+  const lines = text.trim().split(/\n+/).slice(-TAIL_LINES);
+  const parsed = inferFromLines(lines, "");
+  parseCache.set(f.file, { size: f.size, mtime: f.mtime, parsed });
+  return parsed;
+}
+
 async function parseGroupedSessions(): Promise<RawAgent[]> {
-  const ranked: { file: string; mtime: number; size: number }[] = [];
-  await walkJsonl(PROJECTS, ranked);
+  const now = Date.now();
+  const ranked = await scanTranscripts(now);
   if (!ranked.length) return [];
 
   type Group = {
     id: string;
-    mtime: number;
+    activityAt: number;
     files: FileStat[];
   };
   const groups = new Map<string, Group>();
   for (const item of ranked) {
     const id = sessionKey(item.file);
-    const g = groups.get(id) || { id, mtime: 0, files: [] };
-    g.files.push({ file: item.file, mtime: item.mtime, size: item.size });
-    if (item.mtime > g.mtime) g.mtime = item.mtime;
+    const g = groups.get(id) || { id, activityAt: 0, files: [] };
+    g.files.push(item);
     groups.set(id, g);
   }
+  for (const g of groups.values()) g.activityAt = sessionActivityAt(g.files, now);
 
-  const ordered = [...groups.values()].sort((a, b) => b.mtime - a.mtime);
+  const ordered = [...groups.values()].sort((a, b) => b.activityAt - a.activityAt);
   const [desktopTitles, metaNames] = await Promise.all([
-    loadDesktopTitles(),
-    loadSessionMetaNames(),
+    loadDesktopTitles(now),
+    loadSessionMetaNames(now),
   ]);
 
-  const backgroundBusy = await busyBackgroundSessions();
+  const backgroundBusy = await busyBackgroundSessions(now);
 
   const agents: RawAgent[] = [];
   for (const g of ordered.slice(0, 8)) {
-    // Prefer the hottest file in the group (often a live subagent).
-    const hottest = [...g.files].sort((a, b) => b.mtime - a.mtime)[0];
-    let text: string;
-    try {
-      text = await readTail(hottest.file);
-    } catch {
-      continue;
-    }
-    const lines = text.trim().split(/\n+/).slice(-TAIL_LINES);
+    // State comes from the session's own transcript; a finished subagent's
+    // file must not decide it.
+    const parentFile = pickParentFile(g.id, g.files);
+    const parsed = parentFile ? await parseFileCached(parentFile) : null;
+    if (!parsed) continue;
     const fallback =
       desktopTitles.get(g.id) ||
       metaNames.get(g.id) ||
       g.id.slice(0, 36);
-    const parsed = inferFromLines(lines, fallback);
-    const ageSec = (Date.now() - g.mtime) / 1000;
-    let state = ageState(parsed.state, ageSec);
+    const ageSec = (now - g.activityAt) / 1000;
+    let state = ageState(parsed.state, ageSec, parsed.pending);
     let detail = parsed.detail;
     // Background subagents keep working after the main loop's turn ends, so
     // the parent transcript (and the Stop hook) both say "done" while the
     // session is in fact still busy. Live subagent files outrank that.
-    const busySubagents = countLiveSubagents(g.files);
+    const busySubagents = countLiveSubagents(g.files, now);
     const busyTask = busySubagents === 0 && backgroundBusy.has(g.id);
     if (
       (busySubagents > 0 || busyTask) &&
@@ -546,7 +716,7 @@ async function parseGroupedSessions(): Promise<RawAgent[]> {
       id: g.id,
       title: parsed.title || fallback,
       state,
-      updatedAt: g.mtime,
+      updatedAt: g.activityAt,
       focusAction: { kind: "activate_app", payload: "Claude" },
       // Aging can demote to idle; the detail must not outlive activity.
       ...((state === "needs_input" || state === "thinking") && detail
@@ -571,7 +741,18 @@ export const claudeAdapter: ToolAdapter = {
       };
     }
 
-    const agents = await parseGroupedSessions();
+    let agents: RawAgent[];
+    try {
+      agents = await parseGroupedSessions();
+    } catch (err) {
+      warnLimited("claude collect", err);
+      return {
+        tool: "claude",
+        agents: [],
+        health: "degraded",
+        note: "Claude collector error (see bridge stderr)",
+      };
+    }
     const active = agents.some((a) => a.state !== "idle");
     return {
       tool: "claude",

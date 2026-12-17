@@ -5,6 +5,7 @@ import { join, basename } from "node:path";
 import type { AgentState, RawAgent } from "../types.js";
 import { invalidateStatus } from "../lib/cache.js";
 import type { AdapterResult, ToolAdapter } from "./types.js";
+import { ageState, warnLimited } from "./claude.js";
 
 const CODEX_HOME = process.env.CODEX_HOME || join(homedir(), ".codex");
 const SESSIONS = join(CODEX_HOME, "sessions");
@@ -14,6 +15,8 @@ const SESSION_INDEX = join(CODEX_HOME, "session_index.jsonl");
 /** Codex desktop / CLI sessions grow large — only need the recent tail. */
 const TAIL_BYTES = 512_000;
 const TAIL_LINES = 80;
+/** Rollouts untouched for longer than this are history, not live sessions. */
+const STALE_MS = 1000 * 60 * 60 * 12;
 
 let indexCache: { mtime: number; names: Map<string, string> } | null = null;
 
@@ -70,6 +73,16 @@ function ensureWatcher(): void {
       if (filename && !String(filename).endsWith(".jsonl")) return;
       scheduleInvalidate();
     });
+    // An unhandled FSWatcher "error" event kills the whole process.
+    watcher.on("error", (err) => {
+      warnLimited("codex watcher", err);
+      try {
+        watcher?.close();
+      } catch {
+        // ignore
+      }
+      watcher = null;
+    });
   } catch {
     // recursive watch unsupported on some volumes — polling via paint is enough
   }
@@ -111,18 +124,6 @@ function mapEventType(raw: string): Exclude<AgentState, "empty"> | null {
   return null;
 }
 
-function ageState(
-  state: Exclude<AgentState, "empty">,
-  ageSec: number,
-): Exclude<AgentState, "empty"> {
-  // done は 30 分保持（未確認の完了 — plugin 側が 90 秒超を深緑 done_old 表示）。
-  if (state === "done" && ageSec > 60 * 30) return "idle";
-  // Active Codex desktop sessions keep writing; only idle out after a long pause.
-  if (state === "thinking" && ageSec > 300) return "idle";
-  if (state === "needs_input" && ageSec > 60 * 30) return "idle";
-  return state;
-}
-
 async function walkSessionJsonl(
   dir: string,
   out: { file: string; mtime: number; size: number }[],
@@ -132,7 +133,10 @@ async function walkSessionJsonl(
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      warnLimited("codex walk readdir", err);
+    }
     return;
   }
   for (const entry of entries) {
@@ -142,9 +146,12 @@ async function walkSessionJsonl(
     } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
       try {
         const st = await stat(full);
+        if (Date.now() - st.mtimeMs > STALE_MS) continue;
         out.push({ file: full, mtime: st.mtimeMs, size: st.size });
-      } catch {
-        // ignore
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+          warnLimited("codex walk stat", err);
+        }
       }
     }
   }
@@ -196,14 +203,58 @@ async function readSessionTail(file: string): Promise<string> {
   }
 }
 
+/** Tail parse result before aging; keyed by (file, size, mtime). */
+type Parsed = {
+  size: number;
+  mtime: number;
+  state: Exclude<AgentState, "empty">;
+  pending: boolean;
+  title: string;
+};
+const parseCache = new Map<string, Parsed>();
+
+/** Codex tool-call events whose result has not arrived yet. */
+const CALL_EVENTS = new Set([
+  "function_call",
+  "custom_tool_call",
+  "local_shell_call",
+]);
+
 async function parseSession(
   file: string,
   mtime: number,
+  size: number,
 ): Promise<RawAgent | null> {
+  let cached = parseCache.get(file);
+  if (!cached || cached.size !== size || cached.mtime !== mtime) {
+    const fresh = await parseTail(file, mtime, size);
+    if (!fresh) return null;
+    parseCache.set(file, fresh);
+    cached = fresh;
+  }
+  const ageSec = (Date.now() - mtime) / 1000;
+  return {
+    id: file,
+    title: cached.title,
+    state: ageState(cached.state, ageSec, cached.pending),
+    updatedAt: mtime,
+    // Codex desktop on macOS is packaged as ChatGPT.app (Application Support/Codex).
+    focusAction: { kind: "activate_app", payload: "ChatGPT" },
+  };
+}
+
+async function parseTail(
+  file: string,
+  mtime: number,
+  size: number,
+): Promise<Parsed | null> {
   let text: string;
   try {
     text = await readSessionTail(file);
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      warnLimited("codex readTail", err);
+    }
     return null;
   }
 
@@ -222,6 +273,7 @@ async function parseSession(
     if (named) title = named;
   }
   let sawEvent = false;
+  let pending = false;
 
   for (const line of lines) {
     let obj: Record<string, unknown>;
@@ -253,6 +305,9 @@ async function parseSession(
     if (mapped) {
       state = mapped;
       sawEvent = true;
+      pending = CALL_EVENTS.has(name.toLowerCase());
+    } else if (/_output$/i.test(name)) {
+      pending = false; // the tool result arrived
     }
 
     const payload = obj.payload;
@@ -265,16 +320,12 @@ async function parseSession(
   }
 
   if (!sawEvent) state = "idle";
-  const ageSec = (Date.now() - mtime) / 1000;
-  state = ageState(state, ageSec);
-
   return {
-    id: file,
-    title,
+    size,
+    mtime,
     state,
-    updatedAt: mtime,
-    // Codex desktop on macOS is packaged as ChatGPT.app (Application Support/Codex).
-    focusAction: { kind: "activate_app", payload: "ChatGPT" },
+    pending: pending && state === "thinking",
+    title,
   };
 }
 
@@ -298,8 +349,12 @@ export const codexAdapter: ToolAdapter = {
 
     const agents: RawAgent[] = [];
     for (const item of ranked.slice(0, 8)) {
-      const agent = await parseSession(item.file, item.mtime);
+      const agent = await parseSession(item.file, item.mtime, item.size);
       if (agent) agents.push(agent);
+    }
+    const present = new Set(ranked.map((r) => r.file));
+    for (const key of parseCache.keys()) {
+      if (!present.has(key)) parseCache.delete(key);
     }
 
     return {
