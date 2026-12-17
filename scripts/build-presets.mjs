@@ -15,10 +15,11 @@ import {
   PAGES,
   ENCODERS,
   TOOLS,
+  DECK_PROFILE,
   agentAction,
   encoderAction,
   buildKeyAction,
-  resolvePageKeys,
+  resolveDeckKeys,
   stockPageAction,
 } from "./layout-spec.mjs";
 
@@ -45,17 +46,18 @@ function presetIcon(theme, id, imagesDir) {
   return { abs: "", rel: `Images/${name}` };
 }
 
-function buildPage(base, pageId, pageIndex, tool, theme) {
+function buildPage(base, pageId, pageIndex, theme) {
   const pageDir = join(base, "Profiles", pageId);
   const images = join(pageDir, "Images");
   mkdirSync(images, { recursive: true });
 
   const actions = {};
   for (let x = 0; x < 5; x++) {
-    actions[`${x}_0`] = agentAction(x + 1, tool);
+    actions[`${x}_0`] = agentAction(x + 1);
   }
-  for (const [key, spec] of Object.entries(resolvePageKeys(pageIndex, tool))) {
-    actions[key] = buildKeyAction(spec, tool, presetIcon(theme, spec.icon, images));
+  for (const [key, spec] of Object.entries(resolveDeckKeys(pageIndex))) {
+    const iconId = spec.type === "toolCycle" ? "badge" : spec.icon;
+    actions[key] = buildKeyAction(spec, presetIcon(theme, iconId, images));
   }
   // Physical bottom buttons: Studio stock page prev/next (icons resolved by
   // Studio's own page plugin after import).
@@ -64,7 +66,7 @@ function buildPage(base, pageId, pageIndex, tool, theme) {
 
   const encoders = {};
   for (const key of Object.keys(ENCODERS)) {
-    encoders[key] = encoderAction(key, tool);
+    encoders[key] = encoderAction(key);
   }
 
   writeJson(join(pageDir, "manifest.json"), {
@@ -77,24 +79,26 @@ function buildPage(base, pageId, pageIndex, tool, theme) {
   });
 }
 
-function buildPreset(tool) {
-  const def = TOOLS[tool];
-  const base = join(OUT_ROOT, def.profile);
+/** The single deck preset (icons start in the Claude theme; the plugin
+ * repaints them for whichever tool is active). */
+function buildPreset() {
+  const theme = TOOLS.claude.theme;
+  const base = join(OUT_ROOT, DECK_PROFILE);
   rmSync(base, { recursive: true, force: true });
   const pageIds = PAGES.map(() => randomUUID());
 
   for (let i = 0; i < PAGES.length; i++) {
-    buildPage(base, pageIds[i], i, tool, def.theme);
+    buildPage(base, pageIds[i], i, theme);
   }
 
-  const badge = join(THEMES, def.theme, "badge.png");
-  const iconName = `Vibe_${def.theme}_badge.png`;
+  const badge = join(THEMES, theme, "badge.png");
+  const iconName = "Vibe_deck_badge.png";
   if (existsSync(badge)) cpSync(badge, join(base, iconName));
 
   writeJson(join(base, "manifest.json"), {
     Device: { Model: "D200X", UUID: "" },
     Icon: existsSync(badge) ? iconName : "",
-    Name: def.profile,
+    Name: DECK_PROFILE,
     Version: "2.0",
     Pages: { Current: pageIds[0], Pages: pageIds },
   });
@@ -102,18 +106,17 @@ function buildPreset(tool) {
   writeFileSync(
     join(base, "README.txt"),
     "Import this folder as a D200X profile in Ulanzi Studio, or run scripts/install.sh\n" +
-      `Tool=${tool}\nLayout=unified (plan.md): y0 agents / P1 verbs / P2 skills / P3 system / P4 commands, dials tool·lane·autonomy\n`,
+      "One profile for Claude Code / Codex / Cursor / Gemini — turn the left dial to switch tools.\n" +
+      "Layout (plan.md): y0 agents / P1 verbs / P2 skills / P3 system / P4 commands; dials tool·session·select\n",
   );
 
-  console.log("built preset", def.profile, "->", base);
+  console.log("built preset", DECK_PROFILE, "->", base);
 }
 
 mkdirSync(OUT_ROOT, { recursive: true });
-// Optional tool filter: `node scripts/build-presets.mjs gemini` rebuilds only
-// that preset (existing presets keep their UUIDs).
-const only = process.argv.slice(2);
-for (const tool of Object.keys(TOOLS)) {
-  if (only.length && !only.includes(tool)) continue;
-  buildPreset(tool);
+// The per-tool presets of v1 are superseded by the single deck profile.
+for (const def of Object.values(TOOLS)) {
+  rmSync(join(OUT_ROOT, def.legacyProfile), { recursive: true, force: true });
 }
+buildPreset();
 console.log("done");

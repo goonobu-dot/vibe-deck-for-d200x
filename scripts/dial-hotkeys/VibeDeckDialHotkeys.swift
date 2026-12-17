@@ -1,10 +1,16 @@
-// Vibe Deck dial hotkeys — lets a D200X dial switch tool profiles.
+// Vibe Deck dial hotkeys — lets the D200X dials drive the deck.
 //
 // Ulanzi Studio never delivers dial events to plugins, but a dial CAN send a
-// stock hotkey. This tiny agent registers two otherwise-unused global hotkeys
-// (Hyper = ⌃⌥⇧⌘ plus [ / ]) and turns them into bridge profile switches.
-// Carbon RegisterEventHotKey needs no Accessibility permission, and the
-// registered combo is consumed here, so no app ever sees the keystroke.
+// stock hotkey (one per gesture). The dials send otherwise-unused Hyper
+// (⌃⌥⇧⌘) combos; this tiny agent registers them as global hotkeys and turns
+// them into bridge calls:
+//   left dial   rotate → /tool/prev | /tool/next   (switch Claude/Codex/Cursor/Gemini)
+//               press  → /dial/tool_press          (the tool's picker)
+//   middle dial rotate → /dial/session_prev | /dial/session_next
+//               press  → /dial/session_press
+// The plugin long-polls the bridge and runs the right keystroke for the
+// active tool. Carbon RegisterEventHotKey needs no Accessibility permission,
+// and the registered combo is consumed here, so no app ever sees it.
 import AppKit
 import Carbon.HIToolbox
 
@@ -20,26 +26,30 @@ func log(_ s: String) {
     }
 }
 
-func hit(_ direction: String) {
-    guard let url = URL(string: "\(bridge)/profile/\(direction)") else { return }
+func hit(_ path: String) {
+    guard let url = URL(string: "\(bridge)\(path)") else { return }
     var req = URLRequest(url: url); req.timeoutInterval = 2
     req.httpMethod = "POST"
     req.setValue("1", forHTTPHeaderField: "X-Vibe-Deck")
     URLSession.shared.dataTask(with: req) { data, _, err in
-        if let err = err { log("\(direction): bridge error \(err.localizedDescription)"); return }
+        if let err = err { log("\(path): bridge error \(err.localizedDescription)"); return }
         let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        log("\(direction): \(body.prefix(120))")
+        log("\(path): \(body.prefix(120))")
     }.resume()
 }
 
 let hyper = UInt32(controlKey | optionKey | shiftKey | cmdKey)
-// Letters are what the deck sends (every hotkey recorder handles them);
-// the bracket pair is kept as a manual fallback.
+// (hotkey id, key code, bridge path). Letters are what the deck sends; the
+// bracket pair is kept as a manual keyboard fallback for tool switching.
 let bindings: [(UInt32, UInt32, String)] = [
-    (1, UInt32(kVK_ANSI_J), "prev"),
-    (2, UInt32(kVK_ANSI_L), "next"),
-    (3, UInt32(kVK_ANSI_LeftBracket), "prev"),
-    (4, UInt32(kVK_ANSI_RightBracket), "next"),
+    (1, UInt32(kVK_ANSI_J), "/tool/prev"),
+    (2, UInt32(kVK_ANSI_L), "/tool/next"),
+    (3, UInt32(kVK_ANSI_LeftBracket), "/tool/prev"),
+    (4, UInt32(kVK_ANSI_RightBracket), "/tool/next"),
+    (5, UInt32(kVK_ANSI_K), "/dial/tool_press"),
+    (6, UInt32(kVK_ANSI_U), "/dial/session_prev"),
+    (7, UInt32(kVK_ANSI_O), "/dial/session_next"),
+    (8, UInt32(kVK_ANSI_I), "/dial/session_press"),
 ]
 
 var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -51,11 +61,11 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
     return noErr
 }, 1, &spec, nil, nil)
 
-for (id, code, name) in bindings {
+for (id, code, path) in bindings {
     var ref: EventHotKeyRef?
     let st = RegisterEventHotKey(code, hyper, EventHotKeyID(signature: OSType(0x56444B48), id: id),
                                  GetApplicationEventTarget(), 0, &ref)
-    log("register \(name): \(st == noErr ? "ok" : "failed \(st)")")
+    log("register \(path) (id \(id)): \(st == noErr ? "ok" : "failed \(st)")")
 }
 
 let app = NSApplication.shared

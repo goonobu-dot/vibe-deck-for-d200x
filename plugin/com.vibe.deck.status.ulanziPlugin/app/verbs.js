@@ -46,6 +46,9 @@ const KEY_CODE = Object.freeze({
   CAPS_LOCK: 57,
   DOWN: 125,
   UP: 126,
+  LEFT: 123,
+  RIGHT: 124,
+  TAB: 48,
   V: 9,
 });
 
@@ -194,7 +197,42 @@ const VERB_TABLE = Object.freeze({
 
     gemini: null, // no effort control — unsupported
   },
+  // --- Dial gestures (forwarded by the dial-hotkeys resident via the bridge).
+  // Studio allows one stock hotkey per knob gesture and never routes knobs to
+  // plugins, so tool-specific dial meaning lives here, keyed by the ACTIVE tool.
+  tool_press: {
+    claude: keystroke("e", ["shift", "command"]), // effort picker
+    codex: keystroke("p", ["shift", "command"]), // command menu
+    cursor: keystroke("/", ["command"]), // model picker
+    gemini: keystroke("/", ["command"]), // toggleModelSelector
+  },
+  session_prev: {
+    claude: keycode(KEY_CODE.TAB, ["control", "shift"]),
+    codex: keystroke("[", ["command"]),
+    cursor: keystroke("[", ["command"]),
+    gemini: keycode(KEY_CODE.UP, ["option"]), // conversation.selectPrevious
+  },
+  session_next: {
+    claude: keycode(KEY_CODE.TAB, ["control"]),
+    codex: keystroke("]", ["command"]),
+    cursor: keystroke("]", ["command"]),
+    gemini: keycode(KEY_CODE.DOWN, ["option"]), // conversation.selectNext
+  },
+  session_press: {
+    claude: keystroke("m", ["shift", "command"]), // mode menu
+    codex: keystroke("g", ["command"]), // history
+    cursor: keystroke(".", ["command"]), // mode menu
+    gemini: keystroke("k", ["command"]), // conversation picker
+  },
 });
+
+/** Dial gestures → verb (the bridge allowlists the same four names). */
+const DIAL_VERBS = Object.freeze([
+  "tool_press",
+  "session_prev",
+  "session_next",
+  "session_press",
+]);
 
 const VERBS = Object.freeze(Object.keys(VERB_TABLE));
 
@@ -484,7 +522,11 @@ function buildVerbScript(verb, tool) {
  * The clipboard (if used) is restored on every exit path.
  */
 function buildGuardedVerbScript(verb, tool) {
-  const spec = getVerbSpec(verb, tool);
+  return buildGuardedStepScript(getVerbSpec(verb, tool), tool);
+}
+
+/** Same guarded delivery for an arbitrary key step (deck keys, hotkeys). */
+function buildGuardedStepScript(spec, tool) {
   const app = appForTool(tool);
   if (!spec || !app) return null;
   const clip = usesClipboard(spec);
@@ -518,6 +560,98 @@ function buildGuardedVerbScript(verb, tool) {
     ...tail,
     'return "SENT"',
   ]);
+}
+
+// --- Studio hotkey notation ("⇧  ⌘  B", "⌃  Return", "⌘  ⌥  [") -------------
+
+const HOTKEY_MODIFIERS = Object.freeze({
+  "⌘": "command",
+  "⇧": "shift",
+  "⌥": "option",
+  "⌃": "control",
+});
+
+const HOTKEY_NAMED_KEYS = Object.freeze({
+  return: KEY_CODE.RETURN,
+  enter: KEY_CODE.RETURN,
+  tab: KEY_CODE.TAB,
+  space: KEY_CODE.SPACE,
+  esc: KEY_CODE.ESC,
+  escape: KEY_CODE.ESC,
+  "⌫": KEY_CODE.DELETE,
+  delete: KEY_CODE.DELETE,
+  "↑": KEY_CODE.UP,
+  "↓": KEY_CODE.DOWN,
+  "←": KEY_CODE.LEFT,
+  "→": KEY_CODE.RIGHT,
+  "`": KEY_CODE.BACKTICK,
+});
+
+/**
+ * Compile a Studio hotkey string into a key step. Named keys (arrows,
+ * Return, Tab …) become key codes; a single character becomes a keystroke
+ * (layout-aware, so ";" "[" "," land right on JIS keyboards too). Returns
+ * null for anything it does not understand — callers send nothing then.
+ */
+function parseHotkey(str) {
+  if (typeof str !== "string") return null;
+  const parts = str.split(/\s+/).filter(Boolean);
+  if (!parts.length) return null;
+  const modifiers = [];
+  let main = null;
+  for (const part of parts) {
+    const mod = HOTKEY_MODIFIERS[part];
+    if (mod) {
+      if (!modifiers.includes(mod)) modifiers.push(mod);
+      continue;
+    }
+    if (main !== null) return null; // two non-modifier keys — not a hotkey
+    main = part;
+  }
+  if (main === null) return null;
+  const named = HOTKEY_NAMED_KEYS[main.toLowerCase()];
+  if (named !== undefined) return keycode(named, modifiers);
+  if ([...main].length !== 1) return null;
+  return keystroke(main.toLowerCase(), modifiers);
+}
+
+/**
+ * Resolve what a deck key does for `tool`. Key params come from the profile
+ * (layout-spec.mjs): either a common spec or `perTool[tool]`. Shapes:
+ *   { verb }                    → named verb (VERB_TABLE)
+ *   { kind: "hotkey", hotkey }  → parsed Studio hotkey
+ *   { kind: "text", text, enter } → clipboard paste (+ Return when enter)
+ * Returns { verb } | { step } | null.
+ */
+function resolveKeySpec(param, tool) {
+  if (!param || typeof param !== "object") return null;
+  const spec =
+    param.perTool && typeof param.perTool === "object" ? param.perTool[tool] : param;
+  if (!spec || typeof spec !== "object") return null;
+  if (typeof spec.verb === "string" && spec.verb) {
+    return isValidVerb(spec.verb) ? { verb: spec.verb, icon: spec.icon || param.icon } : null;
+  }
+  if (spec.kind === "hotkey") {
+    const step = parseHotkey(spec.hotkey);
+    return step ? { step, icon: spec.icon || param.icon } : null;
+  }
+  if (spec.kind === "text" && typeof spec.text === "string" && spec.text) {
+    return {
+      step: { type: "text", text: spec.text, pressReturn: Boolean(spec.enter) },
+      icon: spec.icon || param.icon,
+    };
+  }
+  return null;
+}
+
+/** Icon id a key shows for `tool` (perTool zone keys change icon per tool). */
+function iconForKey(param, tool) {
+  if (!param || typeof param !== "object") return "";
+  const spec = param.perTool && typeof param.perTool === "object" ? param.perTool[tool] : null;
+  // Legacy profiles carry no icon param: verb names double as icon ids.
+  const legacy = { cycle_model: "model", cycle_effort: "effort" };
+  const verb = typeof param.verb === "string" ? param.verb : "";
+  return String((spec && spec.icon) || param.icon || legacy[verb] || verb || "");
 }
 
 /** Parse the stdout of a guarded script. */
@@ -563,6 +697,11 @@ module.exports = {
   isVerbSupported,
   buildVerbScript,
   buildGuardedVerbScript,
+  buildGuardedStepScript,
+  parseHotkey,
+  resolveKeySpec,
+  iconForKey,
+  DIAL_VERBS,
   parseGuardedResult,
   evaluateStatusGuard,
   STATUS_MAX_AGE_MS,

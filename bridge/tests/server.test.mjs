@@ -3,12 +3,17 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 process.env.VIBE_DECK_DEMO = "1"; // no real collectors in HTTP tests
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.VIBE_DECK_STATE = join(mkdtempSync(join(tmpdir(), "vd-")), "state.json");
 
 const { startServer, finalizeAgents, isAllowedHost } = await import(
   "../dist/lib/server.js"
 );
 const { recordEvent, resetEvents } = await import("../dist/lib/events.js");
 const { resetStickySlots } = await import("../dist/lib/slots.js");
+const { resetDeck } = await import("../dist/lib/deck.js");
 
 let server;
 let port;
@@ -71,7 +76,10 @@ test("state-changing endpoints reject GET with 405", async () => {
     "/invalidate?tool=claude",
     "/profile/next",
     "/profile/prev",
-    "/profile/pending?consume=1",
+    "/tool/next",
+    "/tool/prev",
+    "/tool/set?tool=codex",
+    "/dial/session_next",
   ]) {
     const r = await call("GET", p, G);
     assert.equal(r.status, 405, p);
@@ -84,7 +92,10 @@ test("state-changing endpoints reject POST without X-Vibe-Deck: 1 with 403", asy
     "/invalidate?tool=claude",
     "/profile/next",
     "/profile/prev",
-    "/profile/pending?consume=1",
+    "/tool/next",
+    "/tool/prev",
+    "/tool/set?tool=codex",
+    "/dial/session_next",
   ]) {
     assert.equal((await call("POST", p)).status, 403, p);
     assert.equal((await call("POST", p, { "X-Vibe-Deck": "0" })).status, 403, p);
@@ -104,9 +115,48 @@ test("POST /event with the header: 200; bad state / bad session: 400", async () 
   resetEvents();
 });
 
-test("POST /profile/pending?consume=1 with header is 200; plain GET peeks", async () => {
-  assert.equal((await call("POST", "/profile/pending?consume=1", G)).status, 200);
-  assert.equal((await call("GET", "/profile/pending")).status, 200);
+test("tool ring: next/prev/set cycle claude→codex→cursor→gemini and emit events", async () => {
+  resetDeck("claude");
+  const j = async (m, p) => JSON.parse((await call(m, p, G)).body);
+  assert.equal((await j("GET", "/deck")).tool, "claude");
+  assert.equal((await j("POST", "/tool/next")).tool, "codex");
+  assert.equal((await j("POST", "/tool/next")).tool, "cursor");
+  assert.equal((await j("POST", "/profile/next")).tool, "gemini"); // legacy alias
+  assert.equal((await j("POST", "/tool/next")).tool, "claude"); // wraps
+  assert.equal((await j("POST", "/tool/prev")).tool, "gemini");
+  assert.equal((await j("POST", "/tool/set?tool=cursor")).tool, "cursor");
+  assert.equal((await call("POST", "/tool/set?tool=vim", G)).status, 400);
+  const w = await j("GET", "/deck/wait?after=0&timeout=10");
+  assert.equal(w.tool, "cursor");
+  assert.deepEqual(
+    w.events.map((e) => e.tool),
+    ["codex", "cursor", "gemini", "claude", "gemini", "cursor"],
+  );
+});
+
+test("dial actions are allowlisted and queued for the active tool", async () => {
+  resetDeck("codex");
+  const r = await call("POST", "/dial/session_next", G);
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).tool, "codex");
+  assert.equal((await call("POST", "/dial/rm_rf", G)).status, 400);
+  const w = JSON.parse((await call("GET", "/deck/wait?after=0&timeout=10")).body);
+  assert.deepEqual(w.events.map((e) => [e.type, e.action]), [["dial", "session_next"]]);
+});
+
+test("/deck/wait blocks until an event arrives, then returns it", async () => {
+  resetDeck("claude");
+  const t0 = Date.now();
+  const pending = call("GET", "/deck/wait?after=0&timeout=5000");
+  await new Promise((r) => setTimeout(r, 120));
+  await call("POST", "/tool/next", G);
+  const w = JSON.parse((await pending).body);
+  assert.equal(w.tool, "codex");
+  assert.ok(Date.now() - t0 < 2000, "woke on the event, not the timeout");
+  // stale cursor (bridge restarted under the plugin) returns at once, no events
+  const stale = JSON.parse((await call("GET", "/deck/wait?after=999&timeout=5000")).body);
+  assert.deepEqual(stale.events, []);
+  assert.equal(stale.seq, 1);
 });
 
 test("POST on a read-only endpoint is 405; unknown path 404; OPTIONS 405", async () => {

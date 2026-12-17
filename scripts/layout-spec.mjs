@@ -3,10 +3,15 @@
  * Vibe Deck OS — unified layout spec (single source of truth for wiring).
  *
  * Shared between wire-deck.mjs (installs into ProfilesV2) and
- * build-presets.mjs (repo-bundled presets). The layout is IDENTICAL for the
- * four tools (Claude Code / Codex / Cursor / Gemini); the only tool-specific parts are:
- *   - Page 3 bottom row (toolKeys zone)
- *   - ActionParam.tool on every vibe plugin action
+ * build-presets.mjs (repo-bundled presets).
+ *
+ * ONE profile ("Vibe Deck") serves all four tools (Claude Code / Codex /
+ * Cursor / Gemini). Every control key is a vibe plugin action whose
+ * ActionParam carries what it does — either one common spec or `perTool`
+ * (the Page 3/4 tool zones, Help). The plugin resolves it against the
+ * ACTIVE tool held by the bridge and repaints the key icon in that tool's
+ * theme, so switching tools never reloads a profile (Studio has no API for
+ * that; the old relaunch path cost ~10 s per switch).
  *
  * Action UUIDs / ActionParam shapes here must match plan.md exactly —
  * the plugin (plugin.js) implements the same contract.
@@ -26,34 +31,32 @@ export const ACTIONS = Object.freeze({
   dialTool: "com.vibe.deck.status.dial.tool",
 });
 
-/** Profile ring the tool dial (2_3) cycles through — written to profile-ring.json. */
-export const PROFILE_RING = Object.freeze([
-  "Vibe · Claude Code",
-  "Codex_D200X",
-  "Vibe · Cursor",
-  "Vibe · Gemini",
-]);
+/** The single deck profile. */
+export const DECK_PROFILE = "Vibe Deck";
+
+/** Tool order the left dial / Tool key cycles through (bridge TOOL_RING). */
+export const TOOL_RING = Object.freeze(["claude", "codex", "cursor", "gemini"]);
 
 export const TOOLS = Object.freeze({
   claude: {
     app: "/Applications/Claude.app",
     theme: "claude",
-    profile: "Vibe · Claude Code",
+    legacyProfile: "Vibe · Claude Code",
   },
   codex: {
     app: "/Applications/ChatGPT.app",
     theme: "codex",
-    profile: "Codex_D200X",
+    legacyProfile: "Codex_D200X",
   },
   cursor: {
     app: "/Applications/Cursor.app",
     theme: "cursor",
-    profile: "Vibe · Cursor",
+    legacyProfile: "Vibe · Cursor",
   },
   gemini: {
     app: "/Applications/Antigravity.app",
     theme: "gemini",
-    profile: "Vibe · Gemini",
+    legacyProfile: "Vibe · Gemini",
   },
 });
 
@@ -68,24 +71,17 @@ export const HELP_HOTKEYS = Object.freeze({
   gemini: "⌘  ⌥  /", // openShortcutsOverlay (darwin)
 });
 
-/** Tool-specific Model-menu hotkey (Page 3 / 4_1 — common position). */
-export const MODEL_HOTKEYS = Object.freeze({
-  cursor: "⌘  /",
-  codex: "⇧  ⌘  P",
-  claude: "⇧  ⌘  I",
-  gemini: "⌘  /", // toggleModelSelector
-});
-
 /**
  * Unified pages. Key spec types:
  *   verb     — plugin verb key    { verb, icon, name }
- *   prompt   — system.text, NO Enter (user keeps typing)
+ *   prompt   — plugin key pasting text, NO Enter (user keeps typing)
  *   pageNext — Studio stock page.next (→Skills)
- *   focus    — system.open the tool's .app
  *   refresh  — plugin refresh
- *   hotkey   — system.hotkey      { hotkey }
- *   text     — system.text        { text, enter }
- *   help     — system.hotkey from HELP_HOTKEYS[tool]
+ *   hotkey   — plugin key running a Studio-notation hotkey { hotkey }
+ *   text     — plugin key pasting text   { text, enter }
+ *   help     — plugin key, hotkey from HELP_HOTKEYS[active tool]
+ *   toolCycle — plugin Tool key (cycles the active tool, shows its badge)
+ * All non-stock keys are plugin actions resolved for the ACTIVE tool.
  */
 export const PAGES = Object.freeze([
   {
@@ -261,57 +257,46 @@ export const PAGES = Object.freeze([
 /**
  * Dials — wired as STOCK hotkey actions with knob_* params.
  * Verified on-device: Ulanzi Studio never delivers Encoder events to
- * third-party plugin actions (no add/rotate/press ever arrives), while the
- * stock system.hotkey knob wiring is proven to work. Per-tool hotkeys keep
- * one meaning per dial: Scroll / Session / Autonomy.
+ * third-party plugin actions, and allows ONE hotkey per knob gesture. So the
+ * tool-dependent dials send unused Hyper (⌃⌥⇧⌘) combos; the dial-hotkeys
+ * resident (scripts/dial-hotkeys, Carbon global hotkeys — no Accessibility
+ * permission) forwards them to the bridge, and the plugin runs the right
+ * keystroke for the ACTIVE tool (verbs.js: tool_press / session_*).
  */
-const TOOL_PREV = "⌃  ⌥  ⇧  ⌘  J";
-const TOOL_NEXT = "⌃  ⌥  ⇧  ⌘  L";
-
-export const ENCODERS = Object.freeze({
-  // Press gestures open a picker; the right dial then selects and commits,
-  // so effort / mode can be changed without touching a key at all.
-  // Left dial rotation = tool switch. Studio never routes knob events to the
-  // plugin, so the knob sends Hyper+J / Hyper+L and the dial-hotkeys agent
-  // (scripts/dial-hotkeys, LaunchAgent) turns them into bridge profile cycles.
-  "2_3": {
-    name: "Tool",
-    perTool: {
-      claude: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  E" },
-      codex: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  P" },
-      cursor: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⌘  /" },
-      gemini: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⌘  /" },
-    },
-  },
-  "3_3": {
-    name: "Session",
-    perTool: {
-      claude: { rotL: "⌃  ⇧  Tab", rotR: "⌃  Tab", press: "⇧  ⌘  M" },
-      codex: { rotL: "⌘  [", rotR: "⌘  ]", press: "⌘  G" },
-      cursor: { rotL: "⌘  [", rotR: "⌘  ]", press: "⌘  ." },
-      // conversation.selectPrevious / selectNext; press = conversation picker
-      gemini: { rotL: "⌥  ↑", rotR: "⌥  ↓", press: "⌘  K" },
-    },
-  },
-  // Menu jog dial. Studio allows exactly ONE hotkey per knob gesture, so a
-  // dial can never do "open → arrow → confirm" by itself. Instead the keys
-  // open a picker (Effort / Mode / Model) and this dial navigates it:
-  // rotate = ↑/↓ through the open menu, press = Return to commit.
-  "4_3": {
-    name: "Select",
-    perTool: {
-      claude: { rotL: "↑", rotR: "↓", press: "Return" },
-      codex: { rotL: "↑", rotR: "↓", press: "Return" },
-      cursor: { rotL: "↑", rotR: "↓", press: "Return" },
-      gemini: { rotL: "↑", rotR: "↓", press: "Return" },
-    },
-  },
+const HYPER = "⌃  ⌥  ⇧  ⌘";
+export const DIAL_HOTKEYS = Object.freeze({
+  toolPrev: `${HYPER}  J`,
+  toolNext: `${HYPER}  L`,
+  toolPress: `${HYPER}  K`,
+  sessionPrev: `${HYPER}  U`,
+  sessionNext: `${HYPER}  O`,
+  sessionPress: `${HYPER}  I`,
 });
 
-export function encoderAction(key, tool) {
-  const enc = ENCODERS[key];
-  const t = enc?.perTool?.[tool];
-  if (!t) throw new Error(`encoderAction: no spec for "${key}" / "${tool}"`);
+export const ENCODERS = Object.freeze({
+  // Left dial: rotate = switch tool (Claude Code → Codex → Cursor → Gemini),
+  // press = the tool's picker (effort / command menu / model).
+  "2_3": {
+    name: "Tool",
+    rotL: DIAL_HOTKEYS.toolPrev,
+    rotR: DIAL_HOTKEYS.toolNext,
+    press: DIAL_HOTKEYS.toolPress,
+  },
+  // Middle dial: rotate = previous / next session, press = mode / history.
+  "3_3": {
+    name: "Session",
+    rotL: DIAL_HOTKEYS.sessionPrev,
+    rotR: DIAL_HOTKEYS.sessionNext,
+    press: DIAL_HOTKEYS.sessionPress,
+  },
+  // Menu jog dial — identical for every tool, so it stays a direct stock
+  // hotkey (zero latency): rotate = ↑/↓ through an open picker, press = Return.
+  "4_3": { name: "Select", rotL: "↑", rotR: "↓", press: "Return" },
+});
+
+export function encoderAction(key) {
+  const t = ENCODERS[key];
+  if (!t) throw new Error(`encoderAction: no spec for "${key}"`);
   return {
     Action: "com.ulanzi.ulanzideck.system.hotkey",
     ActionID: randomUUID(),
@@ -324,7 +309,7 @@ export function encoderAction(key, tool) {
       knob_rotate_right: t.rotR ? { Hotkey: t.rotR } : {},
     },
     LinkedTitle: false,
-    Name: enc.name,
+    Name: t.name,
     Plugin: { Name: "系统", UUID: "com.ulanzi.deck.system", Version: "1.0" },
     State: 0,
     ViewParam: viewNoTitle(),
@@ -347,12 +332,73 @@ export function requiredIconIds() {
   return [...ids].sort();
 }
 
-/** Merged keys map for one page of one tool (common keys + tool zone). */
-export function resolvePageKeys(pageIndex, tool) {
+/**
+ * Keys of one page for the single deck profile: common keys as-is, every
+ * tool-zone key folded into ONE `zone` spec carrying all four variants.
+ */
+export function resolveDeckKeys(pageIndex) {
   const page = PAGES[pageIndex];
-  if (!page) throw new Error(`resolvePageKeys: no page at index ${pageIndex}`);
-  if (!TOOLS[tool]) throw new Error(`resolvePageKeys: unknown tool "${tool}"`);
-  return { ...page.keys, ...(page.toolKeys?.[tool] || {}) };
+  if (!page) throw new Error(`resolveDeckKeys: no page at index ${pageIndex}`);
+  const out = { ...page.keys };
+  const zones = page.toolKeys || {};
+  const zoneKeys = new Set(Object.values(zones).flatMap((z) => Object.keys(z)));
+  for (const key of zoneKeys) {
+    const perTool = {};
+    for (const tool of TOOL_RING) {
+      const spec = zones[tool]?.[key];
+      if (!spec) throw new Error(`resolveDeckKeys: ${tool} has no zone key ${key}`);
+      perTool[tool] = spec;
+    }
+    out[key] = {
+      type: "zone",
+      name: perTool.claude.name,
+      icon: perTool.claude.icon,
+      perTool,
+    };
+  }
+  return out;
+}
+
+/** ActionParam (what the plugin runs) for one non-zone key spec. */
+export function keyParam(spec) {
+  switch (spec.type) {
+    case "verb":
+      return { verb: spec.verb, icon: spec.icon, name: spec.name };
+    case "hotkey":
+      return { kind: "hotkey", hotkey: spec.hotkey, icon: spec.icon, name: spec.name };
+    case "prompt":
+      // NO Enter — the user keeps typing after the prompt.
+      return { kind: "text", text: spec.text, enter: false, icon: spec.icon, name: spec.name };
+    case "text":
+      return {
+        kind: "text",
+        text: spec.text,
+        enter: Boolean(spec.enter),
+        icon: spec.icon,
+        name: spec.name,
+      };
+    case "help":
+      return {
+        icon: spec.icon,
+        name: spec.name,
+        perTool: Object.fromEntries(
+          TOOL_RING.map((t) => [
+            t,
+            { kind: "hotkey", hotkey: HELP_HOTKEYS[t], icon: spec.icon, name: spec.name },
+          ]),
+        ),
+      };
+    case "zone":
+      return {
+        icon: spec.icon,
+        name: spec.name,
+        perTool: Object.fromEntries(
+          TOOL_RING.map((t) => [t, keyParam(spec.perTool[t])]),
+        ),
+      };
+    default:
+      throw new Error(`keyParam: no plugin param for type "${spec.type}"`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -377,52 +423,11 @@ export function vibePluginAction(actionUuid, name, actionParam, icon = {}) {
   };
 }
 
-export function agentAction(slot, tool) {
-  return vibePluginAction(ACTIONS.agent, `Agent ${slot}`, { slot, tool });
+/** Lane tile — no tool in the param: lanes always show the ACTIVE tool. */
+export function agentAction(slot) {
+  return vibePluginAction(ACTIONS.agent, `Agent ${slot}`, { slot });
 }
 
-
-export function hotkeyAction(hotkey, icon = {}, name = "hotkey") {
-  return {
-    Action: "com.ulanzi.ulanzideck.system.hotkey",
-    ActionID: randomUUID(),
-    ActionParam: {
-      Action: "com.ulanzi.ulanzideck.system.hotkey",
-      Hotkey: hotkey,
-    },
-    LinkedTitle: false,
-    Name: name,
-    Plugin: { Name: "系统", UUID: "com.ulanzi.deck.system", Version: "1.0" },
-    State: 0,
-    ViewParam: viewNoTitle(icon.abs, icon.rel),
-  };
-}
-
-export function textAction(text, icon = {}, name = "text", enter = false) {
-  return {
-    Action: "com.ulanzi.ulanzideck.system.text",
-    ActionID: randomUUID(),
-    ActionParam: { Text: text, Enter: Boolean(enter) },
-    LinkedTitle: false,
-    Name: name,
-    Plugin: { Name: "システム", UUID: "com.ulanzi.deck.system", Version: "1.0" },
-    State: 0,
-    ViewParam: viewNoTitle(icon.abs, icon.rel),
-  };
-}
-
-export function openAppAction(appPath, icon = {}, name = "Focus") {
-  return {
-    Action: "com.ulanzi.ulanzideck.system.open",
-    ActionID: randomUUID(),
-    ActionParam: { Path: appPath },
-    LinkedTitle: false,
-    Name: name,
-    Plugin: { Name: "システム", UUID: "com.ulanzi.deck.system", Version: "1.0" },
-    State: 0,
-    ViewParam: viewNoTitle(icon.abs, icon.rel),
-  };
-}
 
 export function stockPageAction(uuid, name, icon = {}) {
   return {
@@ -458,45 +463,34 @@ export function backgroundAction() {
   };
 }
 
-/** Build the keypad action for one key spec. Fails fast on unknown specs. */
-export function buildKeyAction(spec, tool, icon = {}) {
-  const toolDef = TOOLS[tool];
-  if (!toolDef) throw new Error(`buildKeyAction: unknown tool "${tool}"`);
+/**
+ * Build the keypad action for one key spec of the single deck profile.
+ * Every control key is a vibe plugin action (the plugin resolves it for the
+ * active tool); only background and page navigation stay stock.
+ */
+export function buildKeyAction(spec, icon = {}) {
   switch (spec.type) {
     case "background":
       return backgroundAction();
-    case "model":
-      return hotkeyAction(MODEL_HOTKEYS[tool], icon, spec.name);
+    case "pageNext":
+      return stockPageAction("com.ulanzi.ulanzideck.page.next", spec.name, icon);
     case "toolCycle":
-      // Key press → plugin cycles the AI profile ring (mode: "cycle").
+      // Press → bridge cycles the active tool; the key shows the tool badge.
       return vibePluginAction(
         ACTIONS.dialTool,
         spec.name,
-        { tool, mode: "cycle" },
+        { mode: "cycle", icon: "badge", name: spec.name },
         icon,
       );
-    case "verb":
-      return vibePluginAction(
-        ACTIONS.verb,
-        spec.name,
-        { verb: spec.verb, tool },
-        icon,
-      );
-    case "prompt":
-      // system.text WITHOUT Enter — user continues typing after the prompt.
-      return textAction(spec.text, icon, spec.name, false);
-    case "pageNext":
-      return stockPageAction("com.ulanzi.ulanzideck.page.next", spec.name, icon);
-    case "focus":
-      return openAppAction(toolDef.app, icon, spec.name);
     case "refresh":
-      return vibePluginAction(ACTIONS.refresh, spec.name, {}, icon);
+      return vibePluginAction(ACTIONS.refresh, spec.name, { icon: spec.icon }, icon);
+    case "verb":
     case "hotkey":
-      return hotkeyAction(spec.hotkey, icon, spec.name);
-    case "help":
-      return hotkeyAction(HELP_HOTKEYS[tool], icon, spec.name);
+    case "prompt":
     case "text":
-      return textAction(spec.text, icon, spec.name, Boolean(spec.enter));
+    case "help":
+    case "zone":
+      return vibePluginAction(ACTIONS.verb, spec.name, keyParam(spec), icon);
     default:
       throw new Error(`buildKeyAction: unknown key spec type "${spec.type}"`);
   }

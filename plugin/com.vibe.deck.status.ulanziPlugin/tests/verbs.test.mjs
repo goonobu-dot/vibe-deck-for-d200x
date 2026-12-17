@@ -33,6 +33,10 @@ const ALL_VERBS = [
   "autonomy_deep",
   "cycle_model",
   "cycle_effort",
+  "tool_press",
+  "session_prev",
+  "session_next",
+  "session_press",
 ];
 
 // ---------------------------------------------------------------------------
@@ -532,5 +536,82 @@ describe("evaluateStatusGuard — bridge / freshness / visible lanes", () => {
   test("null status = bridge unreachable = denied; unguarded verbs pass", () => {
     assert.equal(verbs.evaluateStatusGuard("accept", "claude", null, now).allowed, false);
     assert.equal(verbs.evaluateStatusGuard("new", "claude", null, now).allowed, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Single-profile deck: hotkey parsing / per-tool key resolution / dial verbs
+// ---------------------------------------------------------------------------
+
+describe("Studio hotkey notation", () => {
+  test("modifiers + letter → layout-aware keystroke", () => {
+    assert.deepEqual(verbs.parseHotkey("⇧  ⌘  B"), {
+      type: "keystroke",
+      chars: "b",
+      modifiers: ["shift", "command"],
+    });
+    assert.deepEqual(verbs.parseHotkey("⌘  ;").chars, ";");
+    assert.deepEqual(verbs.parseHotkey("⌘  ⌥  [").modifiers, ["command", "option"]);
+  });
+  test("named keys → key codes", () => {
+    assert.deepEqual(verbs.parseHotkey("⌃  Return"), {
+      type: "keycode",
+      code: 36,
+      modifiers: ["control"],
+    });
+    assert.equal(verbs.parseHotkey("⌥  ↓").code, 125);
+    assert.equal(verbs.parseHotkey("⌃  Tab").code, 48);
+    assert.equal(verbs.parseHotkey("↑").code, 126);
+  });
+  test("garbage is rejected (sends nothing)", () => {
+    for (const bad of ["", "⌘", "foo bar", "⌘  AB", null, 42]) {
+      assert.equal(verbs.parseHotkey(bad), null, String(bad));
+    }
+  });
+});
+
+describe("per-tool deck keys", () => {
+  const param = {
+    icon: "fallback",
+    perTool: {
+      claude: { verb: "cycle_effort", icon: "effort" },
+      codex: { kind: "text", text: "/plan", enter: true, icon: "plan" },
+      cursor: { kind: "hotkey", hotkey: "⌘  I", icon: "composer" },
+    },
+  };
+  test("resolves verb / text / hotkey by active tool", () => {
+    assert.deepEqual(verbs.resolveKeySpec(param, "claude"), { verb: "cycle_effort", icon: "effort" });
+    assert.deepEqual(verbs.resolveKeySpec(param, "codex").step, {
+      type: "text",
+      text: "/plan",
+      pressReturn: true,
+    });
+    assert.equal(verbs.resolveKeySpec(param, "cursor").step.chars, "i");
+    assert.equal(verbs.resolveKeySpec(param, "gemini"), null);
+  });
+  test("common keys ignore the tool; icon follows the zone", () => {
+    const common = { kind: "hotkey", hotkey: "⌘  ,", icon: "settings" };
+    assert.equal(verbs.resolveKeySpec(common, "gemini").step.chars, ",");
+    assert.equal(verbs.iconForKey(param, "codex"), "plan");
+    assert.equal(verbs.iconForKey(param, "gemini"), "fallback");
+    assert.equal(verbs.iconForKey(common, "claude"), "settings");
+  });
+  test("unknown verbs never resolve", () => {
+    assert.equal(verbs.resolveKeySpec({ verb: "rm_rf" }, "claude"), null);
+  });
+  test("guarded step script checks the frontmost app before the key", () => {
+    const src = verbs.buildGuardedStepScript(verbs.parseHotkey("⌘  ;"), "cursor");
+    assert.ok(src.indexOf('if fm is not "Cursor"') < src.indexOf('keystroke ";"'));
+  });
+});
+
+describe("dial verbs", () => {
+  test("every dial gesture maps for every tool and is unguarded", () => {
+    for (const verb of verbs.DIAL_VERBS) {
+      for (const tool of ALL_TOOLS) {
+        assert.ok(verbs.getVerbSpec(verb, tool), `${verb}×${tool}`);
+      }
+      assert.equal(verbs.GUARDED_VERBS.includes(verb), false);
+    }
   });
 });

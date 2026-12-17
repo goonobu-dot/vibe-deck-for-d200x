@@ -14,20 +14,17 @@ const lanecards = require("./lanecards.js");
 const PLUGIN_UUID = "com.vibe.deck.status";
 const BRIDGE = process.env.VIBE_DECK_BRIDGE || "http://127.0.0.1:17823";
 const LOG = `${process.env.HOME}/Library/Logs/vibe-deck-plugin.log`;
-const PROFILES_DIR = path.join(
-  process.env.HOME,
-  "Library/Application Support/Ulanzi/UlanziDeck/ProfilesV2",
-);
-const SETTING_PATH = path.join(
-  process.env.HOME,
-  "Library/Application Support/Ulanzi/UlanziDeck/config/setting.json",
-);
-const RING_OVERRIDE = path.join(
-  process.env.HOME,
-  "Library/Application Support/Ulanzi/UlanziDeck/Plugins/com.vibe.deck.status.ulanziPlugin/profile-ring.json",
-);
+/** Theme icon folders: deployed copy (wire-deck copies assets/themes) then repo. */
+const THEME_DIRS = [
+  process.env.VIBE_DECK_THEMES,
+  path.join(__dirname, "..", "themes"),
+  path.join(__dirname, "..", "..", "..", "assets", "themes"),
+].filter(Boolean);
 const PAINT_MS = 150;
-const PENDING_POLL_MS = 1000;
+/** Long-poll ceiling on the bridge side; the client allows a little more. */
+const DECK_WAIT_MS = 25000;
+/** On a tool switch every lane shows the tool badge this long. */
+const SPLASH_MS = 900;
 
 // Frame arithmetic lives in frames.js (single source of truth, unit-tested).
 const STATE_INDEX = frames.STATE_INDEX;
@@ -137,7 +134,7 @@ class UlanziClient {
     });
     this.ws.on("close", () => {
       // Studio is gone. Exit instead of lingering: an orphaned instance keeps
-      // polling the bridge and steals /profile/pending from the live plugin.
+      // long-polling the bridge and would run dial events a second time.
       log("ws close — exiting");
       setTimeout(() => process.exit(0), 500);
     });
@@ -157,7 +154,7 @@ class UlanziClient {
 /** Header the bridge requires on every state-changing request. */
 const GUARD_HEADERS = { "X-Vibe-Deck": "1" };
 
-function requestJson(url, method = "GET") {
+function requestJson(url, method = "GET", timeoutMs = 2000) {
   return new Promise((resolve, reject) => {
     const req = http.request(url, { method, headers: GUARD_HEADERS }, (res) => {
       let body = "";
@@ -171,7 +168,7 @@ function requestJson(url, method = "GET") {
       });
     });
     req.on("error", reject);
-    req.setTimeout(2000, () => {
+    req.setTimeout(timeoutMs, () => {
       req.destroy(new Error("timeout"));
     });
     req.end();
@@ -244,176 +241,138 @@ function readJson(file, fallback) {
   }
 }
 
-function scanProfilesDir() {
-  if (!fs.existsSync(PROFILES_DIR)) return [];
-  const out = [];
-  for (const dir of fs.readdirSync(PROFILES_DIR)) {
-    if (!dir.endsWith(".ulanziProfile")) continue;
-    const manifest = path.join(PROFILES_DIR, dir, "manifest.json");
-    const j = readJson(manifest, null);
-    if (!j?.Name) continue;
-    // Prefer D200X profiles; keep unknowns too so ring matches Studio list.
-    out.push({
-      name: j.Name,
-      uuid: dir.replace(/\.ulanziProfile$/, ""),
-      model: j.Device?.Model || "",
-    });
-  }
-  out.sort((a, b) => a.name.localeCompare(b.name, "ja"));
-  return out;
-}
+// ---------------------------------------------------------------------------
+// Active tool — ONE profile drives all four tools.
+// Studio has no profile-switch API (the old path relaunched Studio: ~10 s of
+// dead deck per tick). The bridge now owns the active tool; this plugin
+// long-polls /deck/wait and re-targets every key in place, so a dial tick
+// switches the whole deck in well under a second.
+// ---------------------------------------------------------------------------
 
-function listProfiles() {
-  const override = readJson(RING_OVERRIDE, null);
-  if (Array.isArray(override?.names) && override.names.length) {
-    // Ring override narrows the cycle; resolve real UUIDs so host
-    // switch payloads keep working (missing profiles resolve to null).
-    const scanned = scanProfilesDir();
-    return override.names.map((name) => ({
-      name,
-      uuid: scanned.find((p) => p.name === name)?.uuid || null,
-    }));
-  }
-  return scanProfilesDir();
-}
+let activeTool = "claude";
+let deckSeq = 0;
+let splashUntil = 0;
 
-function currentProfileName() {
-  const setting = readJson(SETTING_PATH, {});
-  return String(setting.CurrentProfile || "");
-}
-
-function writeCurrentProfile(name) {
-  const setting = readJson(SETTING_PATH, {});
-  setting.CurrentProfile = name;
-  writeFileAtomic(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
-  // Also update setting_source device entry when present
-  const srcPath = SETTING_PATH.replace("setting.json", "setting_source.json");
-  const src = readJson(srcPath, null);
-  if (src && Array.isArray(src.Devices)) {
-    for (const d of src.Devices) {
-      if (d.DeviceType === "D200X" || d.CurrentDevice) {
-        d.CurrentProfile = name;
-      }
+/** base64 of a theme icon, cached per tool/id. "" when missing. */
+const iconCache = new Map();
+function themeIconB64(tool, id) {
+  if (!id) return "";
+  const k = `${tool}/${id}`;
+  if (iconCache.has(k)) return iconCache.get(k);
+  let data = "";
+  for (const dir of THEME_DIRS) {
+    try {
+      data = fs.readFileSync(path.join(dir, tool, `${id}.png`)).toString("base64");
+      break;
+    } catch {
+      // try the next folder
     }
-    writeFileAtomic(srcPath, JSON.stringify(src));
   }
+  if (!data) logChanged(`theme icon missing ${k}`, THEME_DIRS.join(" | "));
+  iconCache.set(k, data);
+  return data;
 }
 
-// Studio exposes no host API for switching profiles: stock plugins declare
-// none, every WS payload shape is ignored, and the Qt window publishes no
-// accessible controls to click. The one reliable path is writing
-// CurrentProfile to the settings and relaunching Studio, which honors it at
-// boot. Rotation ticks are debounced so a multi-step turn restarts once.
-const SWITCH_SETTLE_MS = 1200;
-let pendingSwitch = null; // { name, uuid }
-let switchTimer = null;
-
-function toolFromProfileName(name) {
-  const n = String(name || "").toLowerCase();
-  if (n.includes("claude")) return "claude";
-  if (n.includes("codex")) return "codex";
-  if (n.includes("cursor")) return "cursor";
-  if (n.includes("gemini")) return "gemini";
-  return null;
+/** Paint a control key (verb / zone key / Tool key) with the active tool's icon. */
+function paintKeyIcon(meta) {
+  const id = meta.kind === "tool" ? "badge" : verbs.iconForKey(meta.param, activeTool);
+  const data = themeIconB64(activeTool, id);
+  if (!data) return;
+  client.setState([lanecards.buildCardItem(meta, "png", data)]);
 }
 
-/** The profile Studio is really showing = whichever lanes registered last. */
-function activeToolFromKeys() {
+/** Every lane shows the new tool's badge for SPLASH_MS — unmistakable feedback. */
+function paintSplash() {
+  const data = themeIconB64(activeTool, "badge");
+  if (!data) return;
+  const items = [];
   for (const meta of keys.values()) {
-    if (String(meta.uuid || "").includes(".agent")) return meta.tool;
+    items.push(lanecards.buildCardItem(meta, "png", data));
   }
-  return null;
+  if (items.length) client.setState(items);
 }
 
-function notify(text, subtitle) {
-  runOsascript(verbs.buildNotificationScript(text, subtitle)).catch((err) =>
-    log("notify failed", String(err)),
-  );
+function applyTool(tool, why) {
+  if (!verbs.isValidTool(tool) || tool === activeTool) return;
+  const prev = activeTool;
+  activeTool = tool;
+  for (const meta of keys.values()) meta.tool = tool;
+  for (const meta of verbKeys.values()) meta.tool = tool;
+  // Lanes must redraw from scratch for the new tool's sessions.
+  lastKeyState.clear();
+  resetCardState();
+  armedSent.clear();
+  splashUntil = Date.now() + SPLASH_MS;
+  paintSplash();
+  for (const meta of verbKeys.values()) paintKeyIcon(meta);
+  log("tool switch", prev, "->", tool, why || "");
 }
 
-function commitProfileSwitch() {
-  const target = pendingSwitch;
-  pendingSwitch = null;
-  if (!target?.name) return;
-  if (toolFromProfileName(target.name) === activeToolFromKeys()) {
-    log("profile switch: target already live, skip restart", target.name);
+/** Serialized dial gestures (bounded: a fast spin never piles up). */
+const DIAL_QUEUE_MAX = 6;
+let dialQueue = [];
+let dialRunning = false;
+
+function enqueueDial(action) {
+  if (!verbs.DIAL_VERBS.includes(action)) {
+    log("dial: unknown action ignored", action);
     return;
   }
-  writeCurrentProfile(target.name);
-  log("host profile switch ->", target.name, target.uuid || "", "(relaunch)");
-  // Kill Studio by PID (our grandparent): macOS pkill refuses to signal its
-  // own ancestors, so a pattern-based pkill from inside Studio's process tree
-  // silently spares Studio. Detached so the sequence survives us dying too.
-  const studioPid = process.ppid;
-  const swLog = `${process.env.HOME}/Library/Logs/vibe-deck-switch.log`;
-  const sh =
-    `exec >> '${swLog}' 2>&1; echo "[$(date)] relaunch start ppid=${studioPid}"; ` +
-    `/bin/sleep 0.4; kill ${studioPid}; echo "kill rc=$?"; ` +
-    `/bin/sleep 2; kill -0 ${studioPid} 2>/dev/null && { kill -9 ${studioPid}; echo "kill9"; }; ` +
-    '/bin/sleep 0.5; /usr/bin/open -a "Ulanzi Studio"; echo "open rc=$?"';
-  try {
-    const child = spawn("/bin/sh", ["-c", sh], {
-      stdio: "ignore",
-      detached: true,
-    });
-    child.on("error", (err) => log("relaunch spawn error", String(err)));
-    child.unref();
-    log("relaunch spawned pid", child.pid);
-  } catch (err) {
-    log("relaunch spawn threw", String(err));
-  }
-}
-
-function applyHostProfileSwitch(target) {
-  if (!target?.name) return;
-  pendingSwitch = { name: target.name, uuid: target.uuid || "" };
-  if (switchTimer) clearTimeout(switchTimer);
-  switchTimer = setTimeout(() => {
-    switchTimer = null;
-    commitProfileSwitch();
-  }, SWITCH_SETTLE_MS);
-  notify(`→ ${target.name}`, "Vibe Deck — Tool");
-  log("profile switch queued", target.name);
-}
-
-function switchProfile(direction) {
-  const profiles = listProfiles();
-  if (!profiles.length) {
-    log("profile ring empty");
+  if (dialQueue.length >= DIAL_QUEUE_MAX) {
+    log("dial: queue full, dropping", action);
     return;
   }
-  // Walk the ring from the pending pick (mid-debounce) or the live profile.
-  const cur = pendingSwitch?.name || currentProfileName();
-  let idx = profiles.findIndex((p) => p.name === cur);
-  if (idx < 0) {
-    const live = activeToolFromKeys();
-    idx = profiles.findIndex((p) => toolFromProfileName(p.name) === live);
-    if (idx < 0) idx = 0;
-  }
-  const next =
-    profiles[
-      (idx + (direction === "prev" ? -1 : 1) + profiles.length) % profiles.length
-    ];
-  if (!next) return;
-  applyHostProfileSwitch(next);
-  log("profile switch", direction, cur, "->", next.name, `(${profiles.length})`);
+  dialQueue.push(action);
+  if (!dialRunning) drainDials().catch((e) => log("dial drain error", String(e)));
 }
 
-let pendingPollInFlight = false;
-
-/** POST (consuming) poll, one at a time — the next starts only after this ends. */
-async function pollPendingProfile() {
-  if (pendingPollInFlight) return;
-  pendingPollInFlight = true;
+async function drainDials() {
+  dialRunning = true;
   try {
-    const data = await requestJson(`${BRIDGE}/profile/pending?consume=1`, "POST");
-    if (data?.pending?.name) {
-      applyHostProfileSwitch(data.pending);
+    while (dialQueue.length) {
+      const action = dialQueue.shift();
+      // Wait (briefly) for a key verb that is still being delivered.
+      for (let i = 0; i < 60 && verbInFlight; i++) await sleep(30);
+      await handleVerbAction(action, activeTool, null);
     }
-  } catch {
-    // bridge may be briefly down
   } finally {
-    pendingPollInFlight = false;
+    dialRunning = false;
+  }
+}
+
+function handleDeckEvent(ev) {
+  if (!ev || typeof ev !== "object") return;
+  if (ev.type === "tool") applyTool(ev.tool, "(bridge)");
+  else if (ev.type === "dial") enqueueDial(String(ev.action || ""));
+}
+
+/** Long-poll loop: tool changes and dial gestures arrive within milliseconds. */
+async function deckLoop() {
+  for (;;) {
+    try {
+      if (!deckSeq) {
+        const snap = await requestJson(`${BRIDGE}/deck`);
+        deckSeq = Number(snap.seq) || 0;
+        applyTool(snap.tool, "(sync)");
+      }
+      const data = await requestJson(
+        `${BRIDGE}/deck/wait?after=${deckSeq}&timeout=${DECK_WAIT_MS}`,
+        "GET",
+        DECK_WAIT_MS + 5000,
+      );
+      const events = Array.isArray(data.events) ? data.events : [];
+      for (const ev of events) handleDeckEvent(ev);
+      const seq = Number(data.seq) || 0;
+      // A bridge restart resets seq — resync to its cursor instead of stalling.
+      deckSeq = seq;
+      applyTool(data.tool, "(sync)");
+    } catch (err) {
+      logChanged("deck poll", `failed: ${String(err)}`);
+      deckSeq = 0;
+      await sleep(1000);
+      continue;
+    }
+    lastLogged.delete("deck poll");
   }
 }
 
@@ -483,28 +442,37 @@ function rememberVerbKey(actionid, msg, param) {
       armedSent.delete(id); // tables that survive re-registration must be swept here
     }
   }
-  verbKeys.set(String(actionid), {
+  const uuid = msg.uuid || "com.vibe.deck.status.verb";
+  const meta = {
     actionid,
     key,
-    uuid: "com.vibe.deck.status.verb",
+    uuid,
     device: msg.device,
     controller: msg.controller,
+    kind: String(uuid).includes("dial.tool") ? "tool" : "key",
+    param,
     verb: String(param.verb || param.Verb || "").toLowerCase(),
-    tool: String(param.tool || param.Tool || "").toLowerCase(),
-  });
-  log("remember verb key", actionid, key, param.verb || param.Verb || "");
+    tool: activeTool,
+  };
+  verbKeys.set(String(actionid), meta);
+  log("remember key", actionid, key, meta.kind, meta.verb);
+  // The profile carries one static icon; repaint for the ACTIVE tool.
+  paintKeyIcon(meta);
 }
 
 function remember(msg) {
   if (msg.cmd && msg.cmd !== "add") return;
   const param = msg.param || {};
   const slot = Number(param.slot || param.Slot || 1);
-  const tool = String(param.tool || param.Tool || "cursor").toLowerCase();
   const actionid = msg.actionid || msg.ActionID || param.actionid;
   const key = msg.key || param.key;
   const uuid = msg.uuid || PLUGIN_UUID;
   if (!actionid) return;
-  if (uuid === "com.vibe.deck.status.verb") {
+  if (
+    uuid === "com.vibe.deck.status.verb" ||
+    uuid === "com.vibe.deck.status.dial.tool" ||
+    uuid === "com.vibe.deck.status.refresh"
+  ) {
     rememberVerbKey(actionid, msg, param);
     return;
   }
@@ -523,14 +491,16 @@ function remember(msg) {
   }
   keys.set(String(actionid), {
     slot: Math.min(8, Math.max(1, slot || 1)),
-    tool: verbs.isValidTool(tool) ? tool : "cursor",
+    // One profile serves every tool: lanes follow the ACTIVE tool, never
+    // the (legacy) tool baked into the profile.
+    tool: activeTool,
     key,
     actionid,
     uuid,
     device: msg.device,
     controller: msg.controller,
   });
-  log("remember", actionid, key, slot, tool);
+  log("remember", actionid, key, slot, activeTool);
   needsEmptyFlash = true;
 }
 
@@ -916,6 +886,7 @@ function logLaneStates(tool, lanes) {
 
 async function paint() {
   if (!keys.size || paintInFlight) return;
+  if (Date.now() < splashUntil) return; // tool badge splash owns the lanes
   paintInFlight = true;
   try {
     const tools = new Set([...keys.values()].map((k) => k.tool));
@@ -1017,7 +988,6 @@ function paintArmedVerbs(tool, lanes, now) {
   const anyInput = lanes.some((l) => l.logical === "needs_input");
   for (const meta of verbKeys.values()) {
     if (meta.verb !== "accept") continue;
-    if (meta.tool && meta.tool !== tool) continue;
     const want = anyInput
       ? Math.floor(now / ARMED_BLINK_MS) % 2 === 0
         ? ARMED_STATE_INDEX
@@ -1025,7 +995,10 @@ function paintArmedVerbs(tool, lanes, now) {
       : 0;
     const prev = armedSent.get(meta.actionid) ?? 0;
     if (want !== prev) {
-      client.setState([item(meta, want)]);
+      // "Off" = the themed icon again (state 0 would show the profile's
+      // static icon, which may belong to another tool).
+      if (want === 0) paintKeyIcon(meta);
+      else client.setState([item(meta, want)]);
       armedSent.set(meta.actionid, want);
     }
   }
@@ -1072,19 +1045,7 @@ async function flashVerbKey(actionid) {
   }
   client.setState([item(meta, 1)]); // States[1] = Blocked
   await sleep(VERB_FLASH_MS);
-  client.setState([item(meta, 0)]); // States[0] = default
-}
-
-/** Infer the tool from ActionParam, falling back to the current profile name. */
-function toolFromContext(param) {
-  const raw = String(param?.tool || param?.Tool || "").toLowerCase();
-  if (verbs.isValidTool(raw)) return raw;
-  const profile = currentProfileName().toLowerCase();
-  if (profile.includes("claude")) return "claude";
-  if (profile.includes("codex")) return "codex";
-  if (profile.includes("cursor")) return "cursor";
-  if (profile.includes("gemini")) return "gemini";
-  return null;
+  paintKeyIcon(meta); // back to the active tool's icon
 }
 
 /** Fetch the full /status snapshot. Returns null when unreachable (= guard fails safe). */
@@ -1101,39 +1062,77 @@ async function fetchStatus(tool) {
 }
 
 /**
- * Activate the tool's app, then deliver the keys with ONE osascript that
- * checks the frontmost process itself (verbs.buildGuardedVerbScript): if the
- * focus moved to anything else the script sends nothing and reports it.
- * Bounded retry — never loops forever.
+ * Deliver a key step to the tool's app with ONE osascript that checks the
+ * frontmost process itself (verbs.buildGuardedStepScript): if anything else
+ * is in front the script sends nothing. Fast path: when the tool is already
+ * frontmost (the usual case) it goes out at once — no activate, no settle
+ * delay; otherwise activate and retry (bounded).
  */
-async function focusAndSend(verbName, tool) {
+async function focusAndSendStep(step, tool, label) {
   const app = verbs.appForTool(tool);
-  const script = verbs.buildGuardedVerbScript(verbName, tool);
+  const script = verbs.buildGuardedStepScript(step, tool);
   if (!app || !script) {
-    log("verb: no app/key mapping", verbName, tool);
+    log("verb: no app/key mapping", label, tool);
     return false;
   }
-  for (let attempt = 1; attempt <= FOCUS_MAX_ATTEMPTS; attempt++) {
-    activateApp(app);
-    await sleep(FOCUS_SETTLE_MS);
+  for (let attempt = 0; attempt <= FOCUS_MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) {
+      activateApp(app);
+      await sleep(FOCUS_SETTLE_MS);
+    }
     let out;
     try {
       out = await runOsascript(script);
     } catch (err) {
-      log("verb: send failed", verbName, tool, String(err));
+      log("verb: send failed", label, tool, String(err));
       return false;
     }
     const res = verbs.parseGuardedResult(out);
     if (res.sent) return true;
-    log(
-      "verb: not sent — frontmost mismatch",
-      `expected=${app}`,
-      `actual=${res.frontmost}`,
-      res.error || "",
-      `attempt=${attempt}`,
-    );
+    if (attempt > 0) {
+      log(
+        "verb: not sent — frontmost mismatch",
+        `expected=${app}`,
+        `actual=${res.frontmost}`,
+        res.error || "",
+        `attempt=${attempt}`,
+      );
+    }
   }
   return false;
+}
+
+function focusAndSend(verbName, tool) {
+  return focusAndSendStep(verbs.getVerbSpec(verbName, tool), tool, verbName);
+}
+
+/** A deck key that is a plain hotkey / text paste for the active tool. */
+async function handleStepAction(step, tool, label) {
+  if (verbInFlight) {
+    log("key: busy, dropping", label, tool);
+    return;
+  }
+  verbInFlight = true;
+  try {
+    const ok = await focusAndSendStep(step, tool, label);
+    log(ok ? "key: sent" : "key: not delivered", label, tool);
+  } finally {
+    verbInFlight = false;
+  }
+}
+
+/** Route a control-key press: named verb, hotkey or text — for the ACTIVE tool. */
+function handleKeyPress(param, actionid) {
+  const tool = activeTool;
+  const spec = verbs.resolveKeySpec(param, tool);
+  const label = String(param?.name || param?.verb || param?.icon || "key");
+  if (!spec) {
+    log("key: nothing mapped for tool", label, tool);
+    playGuardSound();
+    return Promise.resolve();
+  }
+  if (spec.verb) return handleVerbAction(spec.verb, tool, actionid);
+  return handleStepAction(spec.step, tool, label);
 }
 
 /**
@@ -1188,29 +1187,19 @@ async function handleVerbAction(verbName, tool, actionid) {
   }
 }
 
-// --- Dial key -----------------------------------------------------------------
-// Studio never delivers dial ROTATION to plugins (left-dial rotation is a
-// stock Hyper+J/L hotkey handled by the dial-hotkeys resident). The only dial
-// action the plugin still serves is the Page 3 "Tool" KEY (dial.tool, mode
-// "cycle"), which cycles the profile ring.
+// --- Tool key -----------------------------------------------------------------
+// Studio never delivers dial events to plugins (the dials send Hyper combos
+// that the dial-hotkeys resident forwards to the bridge → deckLoop). The
+// Page 3 "Tool" KEY (dial.tool, mode "cycle") cycles the active tool too.
 
 /** Route a dial.* `run` (key press). Returns true when handled. */
 function handleDialPress(action, param) {
   const a = String(action || "");
   if (!a.includes("dial.tool")) return false;
-  if (String(param?.mode || "") === "cycle") {
-    switchProfile("next");
-    log("dial.tool key: cycle next");
-    return true;
-  }
-  const tool = toolFromContext(param);
-  const app = tool ? verbs.appForTool(tool) : null;
-  if (app) {
-    activateApp(app);
-    log("dial.tool press: activate", app);
-  } else {
-    log("dial.tool press: tool unknown, ignoring");
-  }
+  // Tool key → bridge cycles; the switch comes back over /deck/wait.
+  requestJson(`${BRIDGE}/tool/next`, "POST")
+    .then((r) => log("tool key: next ->", r?.tool))
+    .catch((err) => log("tool key: bridge unreachable", String(err)));
   return true;
 }
 
@@ -1220,11 +1209,8 @@ client.on("run", async (msg) => {
   const param = msg.param || {};
   const a = String(action);
   if (a.includes(".verb")) {
-    const verbName = String(param.verb || param.Verb || "");
     const actionid = msg.actionid || msg.ActionID || param.actionid;
-    handleVerbAction(verbName, toolFromContext(param), actionid).catch((e) =>
-      log("verb run error", String(e)),
-    );
+    handleKeyPress(param, actionid).catch((e) => log("verb run error", String(e)));
     return;
   }
   if (handleDialPress(a, param)) return;
@@ -1232,6 +1218,7 @@ client.on("run", async (msg) => {
     lastKeyState.clear();
     resetCardState();
     needsEmptyFlash = true;
+    for (const meta of verbKeys.values()) paintKeyIcon(meta);
     await paint();
     return;
   }
@@ -1246,12 +1233,11 @@ client.on("run", async (msg) => {
  * open_url → `open <url>`、activate_app → 従来どおり、解決不能 → ツール既定アプリ。
  */
 function handleAgentPress(msg, param) {
-  const tool = String(param.tool || "cursor");
   const actionid = String(
     msg.actionid || msg.ActionID || param.actionid || "",
   );
   const meta = actionid ? keys.get(actionid) : undefined;
-  const laneTool = meta?.tool || tool;
+  const laneTool = activeTool;
   const slot = meta?.slot ?? Number(param.slot || param.Slot || 0);
   // 既読は「押された時点でそのレーンにいるセッション」のみ（セッション単位）。
   const pressed = (lastAgents.get(laneTool) || []).find(
@@ -1284,8 +1270,6 @@ client.connect(host, port);
 setInterval(() => {
   paint().catch((e) => log("paint error", String(e)));
 }, PAINT_MS);
-// Pending profile switches (from the dial-hotkeys resident) are polled slowly
-// and never overlap (pollPendingProfile is single-flight).
-setInterval(() => {
-  pollPendingProfile().catch(() => {});
-}, PENDING_POLL_MS);
+// Tool switches + dial gestures (dial-hotkeys resident → bridge) arrive by
+// long-poll, so they land within milliseconds instead of on a poll tick.
+deckLoop().catch((e) => log("deck loop died", String(e)));

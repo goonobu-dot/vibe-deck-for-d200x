@@ -1,0 +1,577 @@
+{
+  "Controllers": [
+    {
+      "Actions": {
+        "2_3": {
+          "Action": "com.ulanzi.ulanzideck.system.hotkey",
+          "ActionID": "0e4b7740-4e0e-42ac-bcd6-0839ec81bc5d",
+          "ActionParam": {
+            "Action": "com.ulanzi.ulanzideck.system.hotkey",
+            "knob_hold_left": {},
+            "knob_hold_right": {},
+            "knob_press": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  K"
+            },
+            "knob_rotate_left": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  J"
+            },
+            "knob_rotate_right": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  L"
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Tool",
+          "Plugin": {
+            "Name": "系统",
+            "UUID": "com.ulanzi.deck.system",
+            "Version": "1.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "3_3": {
+          "Action": "com.ulanzi.ulanzideck.system.hotkey",
+          "ActionID": "0569d137-d6c7-4312-b3e9-a12be98a8ec3",
+          "ActionParam": {
+            "Action": "com.ulanzi.ulanzideck.system.hotkey",
+            "knob_hold_left": {},
+            "knob_hold_right": {},
+            "knob_press": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  I"
+            },
+            "knob_rotate_left": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  U"
+            },
+            "knob_rotate_right": {
+              "Hotkey": "⌃  ⌥  ⇧  ⌘  O"
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Session",
+          "Plugin": {
+            "Name": "系统",
+            "UUID": "com.ulanzi.deck.system",
+            "Version": "1.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "4_3": {
+          "Action": "com.ulanzi.ulanzideck.system.hotkey",
+          "ActionID": "8cfb604f-d965-4135-b23a-5ff13928176f",
+          "ActionParam": {
+            "Action": "com.ulanzi.ulanzideck.system.hotkey",
+            "knob_hold_left": {},
+            "knob_hold_right": {},
+            "knob_press": {
+              "Hotkey": "Return"
+            },
+            "knob_rotate_left": {
+              "Hotkey": "↑"
+            },
+            "knob_rotate_right": {
+              "Hotkey": "↓"
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Select",
+          "Plugin": {
+            "Name": "系统",
+            "UUID": "com.ulanzi.deck.system",
+            "Version": "1.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        }
+      },
+      "Type": "Encoder"
+    },
+    {
+      "Actions": {
+        "0_0": {
+          "Action": "com.vibe.deck.status.agent",
+          "ActionID": "e6009f19-6bba-42d1-9e3d-1ed0b747b8cd",
+          "ActionParam": {
+            "slot": 1
+          },
+          "LinkedTitle": false,
+          "Name": "Agent 1",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "1_0": {
+          "Action": "com.vibe.deck.status.agent",
+          "ActionID": "91c0661c-7b75-4064-af6f-f70eb6409f4b",
+          "ActionParam": {
+            "slot": 2
+          },
+          "LinkedTitle": false,
+          "Name": "Agent 2",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "2_0": {
+          "Action": "com.vibe.deck.status.agent",
+          "ActionID": "0dc9d471-7857-42d7-b8b6-0221206a0d83",
+          "ActionParam": {
+            "slot": 3
+          },
+          "LinkedTitle": false,
+          "Name": "Agent 3",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "3_0": {
+          "Action": "com.vibe.deck.status.agent",
+          "ActionID": "df23402d-438f-4573-bdab-04de0675319f",
+          "ActionParam": {
+            "slot": 4
+          },
+          "LinkedTitle": false,
+          "Name": "Agent 4",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "4_0": {
+          "Action": "com.vibe.deck.status.agent",
+          "ActionID": "11a5293d-8972-4bba-9fa2-324cbb290b3d",
+          "ActionParam": {
+            "slot": 5
+          },
+          "LinkedTitle": false,
+          "Name": "Agent 5",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "0_1": {
+          "Action": "com.vibe.deck.status.dial.tool",
+          "ActionID": "81844695-01a5-4370-acd4-e8dd3be4c32f",
+          "ActionParam": {
+            "mode": "cycle",
+            "icon": "badge",
+            "name": "Tool"
+          },
+          "LinkedTitle": false,
+          "Name": "Tool",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_badge.png",
+              "Text": ""
+            }
+          ]
+        },
+        "1_1": {
+          "Action": "com.vibe.deck.status.refresh",
+          "ActionID": "9353d6ab-75ba-4d85-a9a1-8518103f82db",
+          "ActionParam": {
+            "icon": "refresh"
+          },
+          "LinkedTitle": false,
+          "Name": "Refresh",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_refresh.png",
+              "Text": ""
+            }
+          ]
+        },
+        "2_1": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "fe67089c-2426-480a-83f2-95c26528fbee",
+          "ActionParam": {
+            "kind": "hotkey",
+            "hotkey": "⌘  ,",
+            "icon": "settings",
+            "name": "Settings"
+          },
+          "LinkedTitle": false,
+          "Name": "Settings",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_settings.png",
+              "Text": ""
+            }
+          ]
+        },
+        "3_1": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "a1f7b469-1893-4bfc-97fc-f5571d5c41af",
+          "ActionParam": {
+            "icon": "help",
+            "name": "Help",
+            "perTool": {
+              "claude": {
+                "kind": "hotkey",
+                "hotkey": "⌘  /",
+                "icon": "help",
+                "name": "Help"
+              },
+              "codex": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  /",
+                "icon": "help",
+                "name": "Help"
+              },
+              "cursor": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  P",
+                "icon": "help",
+                "name": "Help"
+              },
+              "gemini": {
+                "kind": "hotkey",
+                "hotkey": "⌘  ⌥  /",
+                "icon": "help",
+                "name": "Help"
+              }
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Help",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_help.png",
+              "Text": ""
+            }
+          ]
+        },
+        "4_1": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "2a4ba06e-e03c-445b-8580-f2a033d6156c",
+          "ActionParam": {
+            "verb": "cycle_model",
+            "icon": "model",
+            "name": "Model"
+          },
+          "LinkedTitle": false,
+          "Name": "Model",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_model.png",
+              "Text": ""
+            }
+          ]
+        },
+        "3_2": {
+          "Action": "com.ulanzi.ulanzideck.smallwindow.window",
+          "ActionID": "c6f0156b-c617-4a2a-9e7d-e0d235ca4870",
+          "ActionParam": {
+            "SmallViewMode": 1
+          },
+          "LinkedTitle": false,
+          "Name": "Background",
+          "Plugin": {},
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "0_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "e1fdda71-642f-4bec-82cf-1a81b4d3839e",
+          "ActionParam": {
+            "icon": "browser",
+            "name": "Browser",
+            "perTool": {
+              "claude": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  B",
+                "icon": "browser",
+                "name": "Browser"
+              },
+              "codex": {
+                "kind": "text",
+                "text": "/plan",
+                "enter": true,
+                "icon": "plan",
+                "name": "Plan"
+              },
+              "cursor": {
+                "kind": "hotkey",
+                "hotkey": "⌘  I",
+                "icon": "composer",
+                "name": "Composer"
+              },
+              "gemini": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  P",
+                "icon": "palette",
+                "name": "Palette"
+              }
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Browser",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_browser.png",
+              "Text": ""
+            }
+          ]
+        },
+        "1_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "90c8fb19-a4ae-4179-98d1-f560481af5cf",
+          "ActionParam": {
+            "icon": "sidechat",
+            "name": "SideChat",
+            "perTool": {
+              "claude": {
+                "kind": "hotkey",
+                "hotkey": "⌘  ;",
+                "icon": "sidechat",
+                "name": "SideChat"
+              },
+              "codex": {
+                "kind": "text",
+                "text": "/fast",
+                "enter": true,
+                "icon": "fast",
+                "name": "Fast"
+              },
+              "cursor": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  L",
+                "icon": "context",
+                "name": "Context"
+              },
+              "gemini": {
+                "kind": "hotkey",
+                "hotkey": "⌘  ;",
+                "icon": "project",
+                "name": "Project"
+              }
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "SideChat",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_sidechat.png",
+              "Text": ""
+            }
+          ]
+        },
+        "2_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "bcbc4786-c4ee-43db-9acb-686a40b275c8",
+          "ActionParam": {
+            "icon": "effort",
+            "name": "Effort",
+            "perTool": {
+              "claude": {
+                "verb": "cycle_effort",
+                "icon": "effort",
+                "name": "Effort"
+              },
+              "codex": {
+                "kind": "hotkey",
+                "hotkey": "⌘  ⌥  N",
+                "icon": "quick",
+                "name": "Quick"
+              },
+              "cursor": {
+                "kind": "hotkey",
+                "hotkey": "⌘  K",
+                "icon": "inline",
+                "name": "Inline"
+              },
+              "gemini": {
+                "kind": "hotkey",
+                "hotkey": "⇧  ⌘  B",
+                "icon": "aux",
+                "name": "Aux"
+              }
+            }
+          },
+          "LinkedTitle": false,
+          "Name": "Effort",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_effort.png",
+              "Text": ""
+            }
+          ]
+        },
+        "0_3": {
+          "Action": "com.ulanzi.ulanzideck.page.prev",
+          "ActionID": "738abc57-486c-42d1-bba3-4a2b8786e89c",
+          "ActionParam": {},
+          "LinkedTitle": false,
+          "Name": "上一页",
+          "Plugin": {
+            "Name": "ページ",
+            "UUID": "com.ulanzi.deck.page",
+            "Version": "1.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconEx": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        },
+        "1_3": {
+          "Action": "com.ulanzi.ulanzideck.page.next",
+          "ActionID": "0424d2fb-906a-4b68-81f0-2905f1496c53",
+          "ActionParam": {},
+          "LinkedTitle": false,
+          "Name": "下一页",
+          "Plugin": {
+            "Name": "ページ",
+            "UUID": "com.ulanzi.deck.page",
+            "Version": "1.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconEx": "",
+              "IconRel": "",
+              "Text": ""
+            }
+          ]
+        }
+      },
+      "Type": "Keypad"
+    }
+  ],
+  "Icon": "",
+  "Name": "System"
+}

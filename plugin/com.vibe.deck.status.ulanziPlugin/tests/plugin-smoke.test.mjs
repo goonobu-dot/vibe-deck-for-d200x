@@ -16,18 +16,27 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.join(here, "..", "app", "plugin.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test("plugin: log only on state change, 1s single pending poll with guard header, guard blocks on non-ok bridge", async () => {
+test("plugin: log only on state change, instant tool switch over /deck/wait, guard blocks on non-ok bridge", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibe-plugin-"));
   fs.mkdirSync(path.join(home, "Library/Logs"), { recursive: true });
   const logFile = path.join(home, "Library/Logs/vibe-deck-plugin.log");
 
   let bridgeMode = "ok"; // "ok" | "degraded"
   let agentState = "thinking";
-  const pendingCalls = [];
+  const statusTools = [];
+  let deck = { tool: "claude", seq: 1, events: [] };
+  const deckWaiters = [];
+  const pushTool = (tool) => {
+    deck.seq += 1;
+    deck.tool = tool;
+    deck.events.push({ seq: deck.seq, type: "tool", tool });
+    for (const w of deckWaiters.splice(0)) w();
+  };
   const bridge = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
     res.setHeader("Content-Type", "application/json");
     if (url.pathname === "/status") {
+      statusTools.push(url.searchParams.get("tool"));
       const now = Date.now();
       res.end(
         JSON.stringify({
@@ -45,9 +54,28 @@ test("plugin: log only on state change, 1s single pending poll with guard header
       );
       return;
     }
-    if (url.pathname === "/profile/pending") {
-      pendingCalls.push({ method: req.method, guard: req.headers["x-vibe-deck"], at: Date.now() });
-      res.end(JSON.stringify({ pending: null, current: "" }));
+    if (url.pathname === "/deck") {
+      res.end(JSON.stringify({ tool: deck.tool, seq: deck.seq }));
+      return;
+    }
+    if (url.pathname === "/deck/wait") {
+      const after = Number(url.searchParams.get("after"));
+      const reply = () =>
+        res.end(
+          JSON.stringify({
+            tool: deck.tool,
+            seq: deck.seq,
+            events: deck.events.filter((e) => e.seq > after),
+          }),
+        );
+      if (deck.seq > after) reply();
+      else {
+        const t = setTimeout(reply, 3000);
+        deckWaiters.push(() => {
+          clearTimeout(t);
+          reply();
+        });
+      }
       return;
     }
     res.statusCode = 404;
@@ -120,9 +148,22 @@ test("plugin: log only on state change, 1s single pending poll with guard header
     assert.equal(laneStateLines().length, 1, lines().join("\n"));
     assert.ok(!lines().some((l) => l.includes("painted cards")), "no per-frame 'painted cards' lines");
 
-    // pending poll: POST + guard header, ~1/s, never overlapping at 150ms
-    assert.ok(pendingCalls.length >= 2 && pendingCalls.length <= 5, `pending polls=${pendingCalls.length}`);
-    assert.ok(pendingCalls.every((c) => c.method === "POST" && c.guard === "1"));
+    // the verb key got the ACTIVE tool's themed icon (type 1 image)
+    assert.ok(
+      states.some((m) => (m.param?.statelist || []).some((i) => i.actionid === "v1" && i.type === 1)),
+      "verb key painted with a theme icon",
+    );
+
+    // tool switch arrives by long-poll and re-targets the lanes at once
+    const t0 = Date.now();
+    pushTool("codex");
+    await sleep(1600);
+    const sw = lines().find((l) => l.includes("tool switch claude -> codex"));
+    assert.ok(sw, lines().join("\n"));
+    assert.ok(Date.parse(sw.slice(1, 25)) - t0 < 500, "switch landed within 500ms");
+    assert.ok(statusTools.includes("codex"), "lanes now poll codex sessions");
+    pushTool("claude");
+    await sleep(1200);
 
     // a real state change adds exactly one more line
     agentState = "needs_input";

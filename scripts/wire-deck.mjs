@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * Wire the four AI profiles (Claude Code / Codex / Cursor / Gemini) with the unified
- * Vibe Deck OS layout defined in scripts/layout-spec.mjs (source: plan.md).
+ * Wire the single "Vibe Deck" profile (all four tools: Claude Code / Codex /
+ * Cursor / Gemini) with the layout in scripts/layout-spec.mjs (plan.md).
  *
- * Same key = same meaning on every tool; the only tool-specific parts are the
- * Page 3 bottom zone and ActionParam.tool. Tool identity shows via theme color.
+ * The plugin resolves every control key for the ACTIVE tool (held by the
+ * bridge) and repaints it in that tool's theme, so switching tools needs no
+ * profile switch / Studio relaunch. The legacy per-tool profiles (v1) are
+ * rewired to the very same layout, so picking one by accident still works.
  *
  * Physical bottom buttons 0_3 / 1_3 stay on Studio stock page prev/next.
- * Dials 2_3 / 3_3 / 4_3 get the vibe dial actions (tool / lane / autonomy).
+ * Dials 2_3 / 3_3 / 4_3: tool / session (Hyper combos → dial-hotkeys
+ * resident → bridge → plugin) and select (↑ ↓ Return, stock).
  *
  * Sandbox testing: set VIBE_DECK_HOME to a fixture root (a directory that
  * contains "Library/Application Support/Ulanzi/UlanziDeck/…") and the script
@@ -22,6 +25,7 @@ import {
   writeFileSync,
   copyFileSync,
   renameSync,
+  rmSync,
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
@@ -29,12 +33,13 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   PAGES,
-  PROFILE_RING,
+  TOOLS,
+  DECK_PROFILE,
   agentAction,
   ENCODERS,
   encoderAction,
   buildKeyAction,
-  resolvePageKeys,
+  resolveDeckKeys,
   stockPageAction,
 } from "./layout-spec.mjs";
 
@@ -57,7 +62,8 @@ const PLUGIN_DST = join(
   ULANZI,
   "Plugins/com.vibe.deck.status.ulanziPlugin",
 );
-const PROFILE_RING_PATH = join(PLUGIN_DST, "profile-ring.json");
+const PROFILE_RING_PATH = join(PLUGIN_DST, "profile-ring.json"); // v1 leftover
+const PLUGIN_THEMES = join(PLUGIN_DST, "themes");
 const PAGE_PLUGIN_IMAGES = join(
   ULANZI,
   "System/Plugins/com.ulanzi.deck.page/Images",
@@ -65,18 +71,22 @@ const PAGE_PLUGIN_IMAGES = join(
 const SETTING_PATH = join(ULANZI, "config/setting.json");
 const THEMES = join(ROOT, "assets/themes");
 
-/** Profile name -> tool/theme. Rename handled in main() before wiring. */
+/** Default theme for the profile's static icons (the plugin repaints them). */
+const DECK_THEME = "claude";
+
+/**
+ * Profiles this script wires (all to the SAME layout). The deck profile is
+ * cloned from a proven D200X profile the first time (fresh UUIDs).
+ * Legacy v1 per-tool profiles keep their badge so they stay recognizable.
+ */
 const AI = {
-  Codex_D200X: { tool: "codex", theme: "codex" },
-  "Vibe · Cursor": { tool: "cursor", theme: "cursor" },
-  "Vibe · Claude Code": { tool: "claude", theme: "claude" },
-  // No stock Gemini profile ships with Studio: cloned from a proven profile
-  // (fresh UUIDs) the first time, then wired like the others.
-  "Vibe · Gemini": {
-    tool: "gemini",
-    theme: "gemini",
-    cloneFrom: "Vibe · Claude Code",
+  [DECK_PROFILE]: {
+    badge: DECK_THEME,
+    cloneFrom: ["Vibe · Claude Code", "Codex_D200X", "Vibe · Cursor", "Vibe · Gemini"],
   },
+  ...Object.fromEntries(
+    Object.values(TOOLS).map((t) => [t.legacyProfile, { badge: t.theme }]),
+  ),
 };
 
 function readJson(p) {
@@ -169,17 +179,17 @@ function restoreStandardBottomControls(page, pageDir) {
 }
 
 /** Wire the three dials (scroll / session / autonomy) as stock hotkeys. */
-function wireDials(page, tool) {
+function wireDials(page) {
   const encoder = page.Controllers?.find((c) => c.Type === "Encoder");
   if (!encoder) return;
   encoder.Actions = encoder.Actions || {};
   for (const key of Object.keys(ENCODERS)) {
-    encoder.Actions[key] = encoderAction(key, tool);
+    encoder.Actions[key] = encoderAction(key);
   }
 }
 
 /** Build one unified page manifest (agent lane + spec keys) from scratch. */
-function buildUnifiedPage(profileDir, pageId, pageIndex, ai) {
+function buildUnifiedPage(profileDir, pageId, pageIndex) {
   const pageDir = join(profileDir, "Profiles", pageId);
   const images = join(pageDir, "Images");
   mkdirSync(images, { recursive: true });
@@ -187,11 +197,11 @@ function buildUnifiedPage(profileDir, pageId, pageIndex, ai) {
   const actions = {};
   // Agent lane — top row y=0 on every page.
   for (let x = 0; x < 5; x++) {
-    actions[`${x}_0`] = agentAction(x + 1, ai.tool);
+    actions[`${x}_0`] = agentAction(x + 1);
   }
-  for (const [key, spec] of Object.entries(resolvePageKeys(pageIndex, ai.tool))) {
-    const icon = themeIcon(ai.theme, spec.icon, images);
-    actions[key] = buildKeyAction(spec, ai.tool, icon);
+  for (const [key, spec] of Object.entries(resolveDeckKeys(pageIndex))) {
+    const iconId = spec.type === "toolCycle" ? "badge" : spec.icon;
+    actions[key] = buildKeyAction(spec, themeIcon(DECK_THEME, iconId, images));
   }
 
   const page = {
@@ -320,10 +330,11 @@ function ensureClonedProfiles() {
     if (!ai.cloneFrom) continue;
     const have = listProfiles();
     if (have.some((p) => p.name === name)) continue;
-    const src = have.find((p) => p.name === ai.cloneFrom);
+    const sources = [].concat(ai.cloneFrom);
+    const src = sources.map((n) => have.find((p) => p.name === n)).find(Boolean);
     if (!src) {
       console.warn(
-        `warn: cannot create "${name}": source profile "${ai.cloneFrom}" not found`,
+        `warn: cannot create "${name}": none of ${sources.join(", ")} found — import presets/${name} in Ulanzi Studio`,
       );
       continue;
     }
@@ -347,8 +358,36 @@ function ensureClonedProfiles() {
       Current: map.get(root.Pages?.Current) || freshPages[0],
     };
     writeJson(rootPath, root);
-    console.log(`created profile "${name}" from "${ai.cloneFrom}" -> ${uuid}`);
+    console.log(`created profile "${name}" from "${src.name}" -> ${uuid}`);
   }
+}
+
+/** Make the deck profile Studio's current one (read at Studio boot). */
+function selectDeckProfile() {
+  if (existsSync(SETTING_PATH)) {
+    const setting = readJson(SETTING_PATH);
+    if (setting.CurrentProfile !== DECK_PROFILE) {
+      setting.CurrentProfile = DECK_PROFILE;
+      writeFileAtomic(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
+    }
+  }
+  const srcPath = join(ULANZI, "config/setting_source.json");
+  if (existsSync(srcPath)) {
+    try {
+      const src = readJson(srcPath);
+      let changed = false;
+      for (const d of src.Devices || []) {
+        if ((d.DeviceType === "D200X" || "CurrentProfile" in d) && d.CurrentProfile !== DECK_PROFILE) {
+          d.CurrentProfile = DECK_PROFILE;
+          changed = true;
+        }
+      }
+      if (changed) writeFileAtomic(srcPath, JSON.stringify(src));
+    } catch (err) {
+      console.warn("warn: setting_source.json not updated:", String(err));
+    }
+  }
+  console.log("current profile ->", DECK_PROFILE);
 }
 
 function main() {
@@ -366,9 +405,11 @@ function main() {
   cpSync(PLUGIN_SRC, PLUGIN_DST, { recursive: true });
   console.log("plugin ->", PLUGIN_DST);
 
-  // Tool dial cycles only these three profiles (read by plugin.js).
-  writeJson(PROFILE_RING_PATH, { names: [...PROFILE_RING] });
-  console.log("profile ring ->", PROFILE_RING_PATH);
+  // The plugin paints every key in the active tool's theme at runtime.
+  cpSync(THEMES, PLUGIN_THEMES, { recursive: true });
+  console.log("themes ->", PLUGIN_THEMES);
+  // v1 profile ring is obsolete (tools switch in place now).
+  rmSync(PROFILE_RING_PATH, { force: true });
 
   // Refresh names first so wiring below sees the final names.
   for (const dir of readdirSync(PROFILES)
@@ -404,13 +445,13 @@ function main() {
         continue;
       }
       for (let i = 0; i < PAGES.length; i++) {
-        buildUnifiedPage(dir, pageIds[i], i, ai);
+        buildUnifiedPage(dir, pageIds[i], i);
       }
-      console.log(`unified layout -> ${me.name} (${ai.tool})`);
+      console.log(`unified layout -> ${me.name}`);
 
-      const badge = join(THEMES, ai.theme, "badge.png");
+      const badge = join(THEMES, ai.badge, "badge.png");
       if (existsSync(badge)) {
-        const iconName = `Vibe_${ai.theme}_badge.png`;
+        const iconName = `Vibe_${ai.badge}_badge.png`;
         copyFileSync(badge, join(dir, iconName));
         root.Icon = iconName;
         writeJson(rootPath, root);
@@ -425,29 +466,21 @@ function main() {
       if (!existsSync(pagePath)) continue;
       const page = readJson(pagePath);
       restoreStandardBottomControls(page, pageDir);
-      wireDials(page, ai.tool);
+      wireDials(page);
       stripTitles(page);
       writeJson(pagePath, page);
     }
     console.log("restored bottom controls:", me.name);
   }
 
-  for (const name of PROFILE_RING) {
-    if (!wired.has(name)) {
-      console.warn(`warn: ring profile "${name}" not found in ProfilesV2`);
-    }
-  }
-
-  if (existsSync(SETTING_PATH)) {
-    const setting = readJson(SETTING_PATH);
-    if (setting.CurrentProfile === "Vibe · Claude") {
-      setting.CurrentProfile = "Vibe · Claude Code";
-      writeFileAtomic(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
-    }
+  if (!wired.has(DECK_PROFILE)) {
+    console.warn(`warn: "${DECK_PROFILE}" was not wired — import presets/${DECK_PROFILE} first`);
+  } else {
+    selectDeckProfile();
   }
 
   console.log(
-    "\nDone. Restart Ulanzi Studio once. Layout: y0=agents / P1 verbs / P2 skills / P3 system / P4 commands; dials=tool·lane·autonomy.",
+    `\nDone. Restart Ulanzi Studio once. Profile "${DECK_PROFILE}": y0=agents / P1 verbs / P2 skills / P3 system / P4 commands; dials=tool·session·select.`,
   );
 }
 

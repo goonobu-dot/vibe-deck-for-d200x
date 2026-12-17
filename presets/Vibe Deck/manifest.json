@@ -1,0 +1,18 @@
+{
+  "Device": {
+    "Model": "D200X",
+    "UUID": ""
+  },
+  "Icon": "Vibe_deck_badge.png",
+  "Name": "Vibe Deck",
+  "Version": "2.0",
+  "Pages": {
+    "Current": "a471ee78-b5e7-42ad-a404-445681514271",
+    "Pages": [
+      "a471ee78-b5e7-42ad-a404-445681514271",
+      "dbe69868-5959-43dd-a6f1-3178b325a261",
+      "483779e0-97da-4ba0-8969-26762f6a6b2b",
+      "d46a7344-8ecd-4852-99c5-1aa5eda2016b"
+    ]
+  }
+}

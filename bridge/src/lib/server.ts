@@ -17,12 +17,16 @@ import { demoAgents } from "./demo.js";
 import { assignSlots } from "./slots.js";
 import { getCachedStatus, invalidateStatus, setCachedStatus } from "./cache.js";
 import {
-  cycleProfile,
-  listProfiles,
-  peekPendingProfile,
-  takePendingProfile,
-  currentProfileName,
-} from "./profiles.js";
+  cycleTool,
+  eventsAfter,
+  isDeckTool,
+  isDialAction,
+  queueDial,
+  setActiveTool,
+  snapshot,
+  waitForEvents,
+  WAIT_MAX_MS,
+} from "./deck.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { applyEvents, recordEvent } from "./events.js";
 
@@ -263,9 +267,14 @@ const ROUTES: Record<string, Route> = {
   "/dashboard": { methods: ["GET"], mutating: false },
   "/status": { methods: ["GET"], mutating: false },
   "/": { methods: ["GET"], mutating: false },
-  "/profile/list": { methods: ["GET"], mutating: false },
+  "/deck": { methods: ["GET"], mutating: false },
+  "/deck/wait": { methods: ["GET"], mutating: false },
   "/event": { methods: ["POST"], mutating: true },
   "/invalidate": { methods: ["POST"], mutating: true },
+  "/tool/next": { methods: ["POST"], mutating: true },
+  "/tool/prev": { methods: ["POST"], mutating: true },
+  "/tool/set": { methods: ["POST"], mutating: true },
+  // Legacy aliases (older dial-hotkeys builds) — same as /tool/next|prev.
   "/profile/next": { methods: ["POST"], mutating: true },
   "/profile/prev": { methods: ["POST"], mutating: true },
 };
@@ -280,11 +289,8 @@ export function isAllowedHost(host: string | undefined, port: number): boolean {
 function resolveRoute(url: URL): Route | null {
   const exact = ROUTES[url.pathname];
   if (exact) return exact;
-  if (url.pathname === "/profile/pending") {
-    // consume=1 mutates (takes the pending switch); a plain GET only peeks.
-    return url.searchParams.get("consume") === "1"
-      ? { methods: ["POST"], mutating: true }
-      : { methods: ["GET"], mutating: false };
+  if (url.pathname.startsWith("/dial/")) {
+    return { methods: ["POST"], mutating: true };
   }
   return null;
 }
@@ -354,35 +360,35 @@ export function startServer(port: number): Server {
           sendJson(res, 200, { ok: true });
           return;
         }
+        case "/tool/next":
+        case "/tool/prev":
         case "/profile/next":
         case "/profile/prev": {
           const direction = url.pathname.endsWith("prev") ? "prev" : "next";
-          const next = cycleProfile(direction);
-          if (!next) {
-            sendJson(res, 404, { error: "no_profiles" });
+          const tool = cycleTool(direction);
+          sendJson(res, 200, { ok: true, direction, tool });
+          return;
+        }
+        case "/tool/set": {
+          const tool = url.searchParams.get("tool");
+          if (!isDeckTool(tool)) {
+            sendJson(res, 400, { error: "bad_tool" });
             return;
           }
-          sendJson(res, 200, {
-            ok: true,
-            direction,
-            current: next.name,
-            uuid: next.uuid,
-            ring: listProfiles().map((p) => p.name),
-          });
+          sendJson(res, 200, { ok: true, tool: setActiveTool(tool) });
           return;
         }
-        case "/profile/pending": {
-          const consume = url.searchParams.get("consume") === "1";
-          const p = consume ? takePendingProfile() : peekPendingProfile();
-          sendJson(res, 200, { pending: p, current: currentProfileName() });
+        case "/deck":
+          sendJson(res, 200, snapshot());
+          return;
+        case "/deck/wait": {
+          const after = Number(url.searchParams.get("after") ?? "0");
+          const timeout = Number(url.searchParams.get("timeout") ?? WAIT_MAX_MS);
+          const cursor = Number.isFinite(after) ? Math.max(0, Math.floor(after)) : 0;
+          await waitForEvents(cursor, Number.isFinite(timeout) ? timeout : WAIT_MAX_MS);
+          sendJson(res, 200, { ...snapshot(), events: eventsAfter(cursor) });
           return;
         }
-        case "/profile/list":
-          sendJson(res, 200, {
-            current: currentProfileName(),
-            profiles: listProfiles(),
-          });
-          return;
         case "/":
           sendJson(res, 200, {
             name: "vibe-deck-bridge",
@@ -390,11 +396,24 @@ export function startServer(port: number): Server {
               "GET /health",
               "GET /status?tool=codex|claude|cursor|gemini",
               "POST /event (X-Vibe-Deck: 1)",
-              "POST /profile/next|prev (X-Vibe-Deck: 1)",
-              "POST /profile/pending?consume=1 (X-Vibe-Deck: 1)",
+              "GET /deck",
+              "GET /deck/wait?after=<seq>",
+              "POST /tool/next|prev (X-Vibe-Deck: 1)",
+              "POST /tool/set?tool=<tool> (X-Vibe-Deck: 1)",
+              "POST /dial/<tool_press|session_prev|session_next|session_press> (X-Vibe-Deck: 1)",
             ],
           });
           return;
+      }
+      if (url.pathname.startsWith("/dial/")) {
+        const action = url.pathname.slice("/dial/".length);
+        if (!isDialAction(action)) {
+          sendJson(res, 400, { error: "bad_dial_action" });
+          return;
+        }
+        const ev = queueDial(action);
+        sendJson(res, 200, { ok: true, seq: ev.seq, action, tool: ev.tool });
+        return;
       }
       sendJson(res, 404, { error: "not_found" });
     } catch (err) {
