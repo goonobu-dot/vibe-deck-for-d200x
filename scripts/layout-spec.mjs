@@ -248,15 +248,21 @@ export const PAGES = Object.freeze([
  * stock system.hotkey knob wiring is proven to work. Per-tool hotkeys keep
  * one meaning per dial: Scroll / Session / Autonomy.
  */
+const TOOL_PREV = "⌃  ⌥  ⇧  ⌘  J";
+const TOOL_NEXT = "⌃  ⌥  ⇧  ⌘  L";
+
 export const ENCODERS = Object.freeze({
   // Press gestures open a picker; the right dial then selects and commits,
   // so effort / mode can be changed without touching a key at all.
+  // Left dial rotation = tool switch. Studio never routes knob events to the
+  // plugin, so the knob sends Hyper+J / Hyper+L and the dial-hotkeys agent
+  // (scripts/dial-hotkeys, LaunchAgent) turns them into bridge profile cycles.
   "2_3": {
-    name: "Scroll",
+    name: "Tool",
     perTool: {
-      claude: { rotL: "下スクロール", rotR: "上スクロール", press: "⇧  ⌘  E" },
-      codex: { rotL: "下スクロール", rotR: "上スクロール", press: "⇧  ⌘  P" },
-      cursor: { rotL: "下スクロール", rotR: "上スクロール", press: "⌘  /" },
+      claude: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  E" },
+      codex: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  P" },
+      cursor: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⌘  /" },
     },
   },
   "3_3": {

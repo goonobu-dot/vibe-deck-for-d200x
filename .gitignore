@@ -4,3 +4,4 @@ plugin/**/node_modules/
 backups/
 *.log
 .DS_Store
+scripts/dial-hotkeys/vibe-deck-dial-hotkeys
