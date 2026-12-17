@@ -7,6 +7,8 @@
  */
 "use strict";
 
+const verbs = require("./verbs.js");
+
 /** States the lane renderer knows how to draw. Anything else → Phase A frames. */
 const RENDERABLE_STATES = new Set([
   "idle",
@@ -90,6 +92,15 @@ function isBridgeOffline(consecutiveFailures) {
   return n >= OFFLINE_AFTER_FAILURES;
 }
 
+/** `open` に渡してよい URL: cursor:// のみ（空白・制御文字なし）。 */
+function isAllowedOpenUrl(url) {
+  return (
+    typeof url === "string" &&
+    url.length <= 2048 &&
+    /^cursor:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(url)
+  );
+}
+
 /**
  * 機能2 — レーン押下時の focusAction を最新スナップショットから解決する純関数。
  * 検証済みの action だけ返し、不正・欠損は null（呼び出し側が従来の
@@ -107,11 +118,13 @@ function resolveFocusAction(agents, slot) {
   const payload = typeof focus.payload === "string" ? focus.payload : "";
   if (!payload) return null;
   if (focus.kind === "open_url") {
-    // `open <arg>` に渡すため、明確な URL スキームのみ許可（パス偽装対策）。
-    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(payload)) return null;
+    // `open <arg>` に渡すため、cursor:// ディープリンクだけ許可。
+    if (!isAllowedOpenUrl(payload)) return null;
     return { kind: "open_url", payload };
   }
   if (focus.kind === "activate_app") {
+    // osascript に埋め込むため、4ツールのアプリ名の完全一致だけ許可。
+    if (!verbs.isAllowedApp(payload)) return null;
     return { kind: "activate_app", payload };
   }
   return null; // shortcut 等はレーン押下では扱わない
@@ -226,6 +239,7 @@ module.exports = {
   isUrgentThinking,
   isBridgeOffline,
   resolveFocusAction,
+  isAllowedOpenUrl,
   elapsedMinutes,
   wantsPop,
   buildContentKey,

@@ -24,8 +24,6 @@ export const ACTIONS = Object.freeze({
   verb: "com.vibe.deck.status.verb",
   refresh: "com.vibe.deck.status.refresh",
   dialTool: "com.vibe.deck.status.dial.tool",
-  dialLane: "com.vibe.deck.status.dial.lane",
-  dialAutonomy: "com.vibe.deck.status.dial.autonomy",
 });
 
 /** Profile ring the tool dial (2_3) cycles through — written to profile-ring.json. */

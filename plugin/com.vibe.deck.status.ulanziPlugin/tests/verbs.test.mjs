@@ -93,13 +93,13 @@ describe("translation table exact mappings (plan.md)", () => {
   test("accept: claude/cursor Return, codex 'a'", () => {
     expectContains("accept", "claude", ["key code 36"]);
     expectContains("accept", "cursor", ["key code 36"]);
-    expectContains("accept", "codex", ['keystroke "a"']);
+    expectContains("accept", "codex", ["key code 0"]); // IME-safe: key code, not keystroke
     assert.ok(!verbs.buildVerbScript("accept", "codex").includes("using"));
   });
 
   test("reject: claude Esc, codex 'd', cursor cmd-delete", () => {
     expectContains("reject", "claude", ["key code 53"]);
-    expectContains("reject", "codex", ['keystroke "d"']);
+    expectContains("reject", "codex", ["key code 2"]);
     expectContains("reject", "cursor", ["key code 51 using command down"]);
   });
 
@@ -147,7 +147,7 @@ describe("translation table exact mappings (plan.md)", () => {
     expectContains("mode", "claude", [
       'keystroke "m" using {shift down, command down}',
     ]);
-    expectContains("mode", "codex", ['keystroke "/permissions"', "key code 36"]);
+    expectContains("mode", "codex", ['set the clipboard to "/permissions"', "key code 9 using command down", "key code 36"]);
     expectContains("mode", "cursor", ['keystroke "." using command down']);
   });
 
@@ -156,7 +156,7 @@ describe("translation table exact mappings (plan.md)", () => {
       'keystroke "e" using {shift down, command down}',
     ]);
     expectContains("autonomy_fast", "codex", [
-      'keystroke "/fast"',
+      'set the clipboard to "/fast"',
       "key code 36",
     ]);
     expectContains("autonomy_fast", "cursor", [
@@ -169,7 +169,7 @@ describe("translation table exact mappings (plan.md)", () => {
       'keystroke "e" using {shift down, command down}',
     ]);
     expectContains("autonomy_deep", "codex", [
-      'keystroke "/plan"',
+      'set the clipboard to "/plan"',
       "key code 36",
     ]);
     expectContains("autonomy_deep", "cursor", [
@@ -199,9 +199,9 @@ describe("translation table exact mappings (plan.md)", () => {
     );
   });
 
-  test("text verbs press Return AFTER typing the text", () => {
+  test("text verbs press Return AFTER pasting the text", () => {
     const script = verbs.buildVerbScript("mode", "codex");
-    const typeIdx = script.indexOf('keystroke "/permissions"');
+    const typeIdx = script.indexOf('set the clipboard to "/permissions"');
     const returnIdx = script.indexOf("key code 36");
     assert.ok(typeIdx >= 0 && returnIdx > typeIdx);
   });
@@ -391,4 +391,146 @@ test("cycle macros compile to open→down→return sequences", () => {
   assert.match(effort, /key code 125/);
   // codex falls back to the command menu (no discrete picker hotkey)
   assert.match(verbs.buildVerbScript("cycle_model", "codex"), /keystroke "p"/);
+});
+
+// ---------------------------------------------------------------------------
+// C2 / I10 — guarded single-script delivery, status guard, IME safety
+// ---------------------------------------------------------------------------
+
+describe("buildGuardedVerbScript — frontmost check lives in the SAME script", () => {
+  test("every supported verb×tool: check precedes every key step, ends with SENT", () => {
+    for (const verb of ALL_VERBS) {
+      for (const tool of ALL_TOOLS) {
+        const script = verbs.buildGuardedVerbScript(verb, tool);
+        if (isUnsupported(verb, tool)) {
+          assert.equal(script, null);
+          continue;
+        }
+        const app = verbs.appForTool(tool);
+        assert.ok(script.includes(`if fm is not "${app}" then`), `${verb}×${tool}`);
+        assert.ok(script.includes('return "MISMATCH:" & fm'));
+        assert.match(script, /return "SENT"\nend tell$/);
+        const lines = script.split("\n").map((l) => l.trim());
+        lines.forEach((l, i) => {
+          if (/^(key code|keystroke)/.test(l)) {
+            // the guard (4 lines: set fm / if / return / end if) sits right above
+            assert.equal(lines[i - 1], "end if", `${verb}×${tool}: unguarded "${l}"`);
+          }
+        });
+      }
+    }
+  });
+
+  test("single script: no separate frontmost script needed to deliver keys", () => {
+    const script = verbs.buildGuardedVerbScript("accept", "claude");
+    assert.equal((script.match(/tell application "System Events"/g) || []).length, 1);
+  });
+
+  test("clipboard is restored on the mismatch path and at the end (text verbs)", () => {
+    const script = verbs.buildGuardedVerbScript("mode", "codex");
+    const restores = script.split("if savedClip is not missing value then set the clipboard to savedClip").length - 1;
+    assert.ok(restores >= 3, `expected restore on every exit, got ${restores}`);
+    assert.ok(script.indexOf("MISMATCH") < script.indexOf('return "SENT"'));
+  });
+
+  test("verbs without text never touch the clipboard", () => {
+    assert.ok(!verbs.buildGuardedVerbScript("accept", "claude").includes("clipboard"));
+  });
+
+  test("unknown verb/tool and unsupported pair give null", () => {
+    assert.equal(verbs.buildGuardedVerbScript("nope", "claude"), null);
+    assert.equal(verbs.buildGuardedVerbScript("diff", "gemini"), null);
+  });
+
+  test("parseGuardedResult", () => {
+    assert.deepEqual(verbs.parseGuardedResult("SENT\n"), { sent: true, frontmost: null });
+    assert.deepEqual(verbs.parseGuardedResult("MISMATCH:Safari"), { sent: false, frontmost: "Safari" });
+    assert.equal(verbs.parseGuardedResult("").sent, false);
+    assert.equal(verbs.parseGuardedResult(null).sent, false);
+  });
+});
+
+describe("IME safety (I10)", () => {
+  test("modifier-less single characters compile to key codes", () => {
+    const a = verbs.buildVerbScript("accept", "codex");
+    const d = verbs.buildVerbScript("reject", "codex");
+    assert.ok(a.includes("key code 0") && !a.includes("keystroke"));
+    assert.ok(d.includes("key code 2") && !d.includes("keystroke"));
+  });
+
+  test("text steps paste via clipboard and never keystroke the string", () => {
+    for (const [verb, text] of [["mode", "/permissions"], ["autonomy_fast", "/fast"], ["autonomy_deep", "/plan"]]) {
+      const s = verbs.buildVerbScript(verb, "codex");
+      assert.ok(s.includes(`set the clipboard to "${text}"`));
+      assert.ok(!s.includes(`keystroke "${text}"`));
+      assert.ok(s.includes("key code 9 using command down"));
+      assert.ok(s.indexOf("key code 9") < s.indexOf("key code 36"));
+    }
+  });
+
+  test("clipboard text is AppleScript-escaped", () => {
+    // via a synthetic check on the escape function used by the compiler
+    assert.equal(verbs.escapeAppleScriptString('/a"b'), '/a\\"b');
+  });
+});
+
+describe("evaluateStatusGuard — bridge / freshness / visible lanes", () => {
+  const now = 1_000_000;
+  const status = (over = {}) => ({
+    bridge: "ok",
+    updatedAt: now - 500,
+    agents: [{ slot: 2, state: "needs_input" }],
+    ...over,
+  });
+
+  test("healthy fresh status with a visible needs_input is allowed", () => {
+    for (const tool of ALL_TOOLS) {
+      for (const verb of ["accept", "reject", "stop"]) {
+        assert.equal(verbs.evaluateStatusGuard(verb, tool, status(), now).allowed, true, `${verb}×${tool}`);
+      }
+    }
+  });
+
+  test("bridge not ok (degraded/offline) is denied", () => {
+    for (const b of ["degraded", "offline", undefined, ""]) {
+      const r = verbs.evaluateStatusGuard("accept", "claude", status({ bridge: b }), now);
+      assert.equal(r.allowed, false, String(b));
+      assert.match(r.reason, /bridge status/);
+    }
+  });
+
+  test("updatedAt older than 5s (or missing / bogus) is denied", () => {
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", status({ updatedAt: now - 5001 }), now).allowed, false);
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", status({ updatedAt: now - 4999 }), now).allowed, true);
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", status({ updatedAt: undefined }), now).allowed, false);
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", status({ updatedAt: "x" }), now).allowed, false);
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", status({ updatedAt: now + 60_000 }), now).allowed, false);
+  });
+
+  test("needs_input on invisible slots 6-8 does not authorize anything", () => {
+    for (const slot of [6, 7, 8, 0, -1, 99]) {
+      const st = status({ agents: [{ slot, state: "needs_input" }, { slot: 1, state: "idle" }] });
+      for (const tool of ALL_TOOLS) {
+        for (const verb of ["accept", "reject", "stop"]) {
+          assert.equal(verbs.evaluateStatusGuard(verb, tool, st, now).allowed, false, `${verb}×${tool} slot ${slot}`);
+        }
+      }
+    }
+  });
+
+  test("gemini still allows accept/reject on a visible thinking lane, but not on hidden", () => {
+    const vis = status({ agents: [{ slot: 3, state: "thinking" }] });
+    const hid = status({ agents: [{ slot: 7, state: "thinking" }] });
+    assert.equal(verbs.evaluateStatusGuard("accept", "gemini", vis, now).allowed, true);
+    assert.equal(verbs.evaluateStatusGuard("reject", "gemini", vis, now).allowed, true);
+    assert.equal(verbs.evaluateStatusGuard("accept", "gemini", hid, now).allowed, false);
+    // gemini rules also require a healthy, fresh bridge
+    assert.equal(verbs.evaluateStatusGuard("accept", "gemini", { ...vis, bridge: "degraded" }, now).allowed, false);
+    assert.equal(verbs.evaluateStatusGuard("accept", "gemini", { ...vis, updatedAt: now - 9000 }, now).allowed, false);
+  });
+
+  test("null status = bridge unreachable = denied; unguarded verbs pass", () => {
+    assert.equal(verbs.evaluateStatusGuard("accept", "claude", null, now).allowed, false);
+    assert.equal(verbs.evaluateStatusGuard("new", "claude", null, now).allowed, true);
+  });
 });

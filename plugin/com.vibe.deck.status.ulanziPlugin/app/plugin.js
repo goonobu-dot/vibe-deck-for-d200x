@@ -27,6 +27,7 @@ const RING_OVERRIDE = path.join(
   "Library/Application Support/Ulanzi/UlanziDeck/Plugins/com.vibe.deck.status.ulanziPlugin/profile-ring.json",
 );
 const PAINT_MS = 150;
+const PENDING_POLL_MS = 1000;
 
 // Frame arithmetic lives in frames.js (single source of truth, unit-tested).
 const STATE_INDEX = frames.STATE_INDEX;
@@ -35,20 +36,58 @@ const STATE_LABEL = {
   idle: "白",
   thinking: "青",
   done: "緑",
+  done_old: "深緑",
   needs_input: "橙",
   error: "赤",
   empty: "灰",
+  offline: "濃灰",
 };
+
+// --- Logging ---------------------------------------------------------------
+// Size-capped: when the file passes LOG_MAX_BYTES it is moved to <log>.1
+// (replacing the previous one). Hot paths (the paint loop) must only log on
+// real state changes — see logChanged().
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
+let logBytes = 0;
+try {
+  logBytes = fs.statSync(LOG).size;
+} catch {
+  logBytes = 0;
+}
 
 function log(...args) {
   const line = `[${new Date().toISOString()}] ${args
     .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
     .join(" ")}\n`;
   try {
+    if (logBytes + line.length > LOG_MAX_BYTES) {
+      try {
+        fs.renameSync(LOG, `${LOG}.1`);
+      } catch {
+        // ignore — keep appending
+      }
+      logBytes = 0;
+    }
     fs.appendFileSync(LOG, line);
+    logBytes += line.length;
   } catch {
     // ignore
   }
+}
+
+/** Last text logged per channel — logChanged writes only when it differs. */
+const lastLogged = new Map();
+function logChanged(channel, text) {
+  if (lastLogged.get(channel) === text) return;
+  lastLogged.set(channel, text);
+  log(channel, text);
+}
+
+/** Write a file via temp + rename so Studio never reads a half-written file. */
+function writeFileAtomic(file, data) {
+  const tmp = `${file}.vibe-tmp-${process.pid}`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, file);
 }
 
 class UlanziClient {
@@ -115,9 +154,12 @@ class UlanziClient {
   }
 }
 
-function fetchJson(url) {
+/** Header the bridge requires on every state-changing request. */
+const GUARD_HEADERS = { "X-Vibe-Deck": "1" };
+
+function requestJson(url, method = "GET") {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, (res) => {
+    const req = http.request(url, { method, headers: GUARD_HEADERS }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
       res.on("end", () => {
@@ -132,18 +174,32 @@ function fetchJson(url) {
     req.setTimeout(2000, () => {
       req.destroy(new Error("timeout"));
     });
+    req.end();
   });
 }
 
+function fetchJson(url) {
+  return requestJson(url, "GET");
+}
+
+/** Only the four tool apps may ever be activated (no bridge-supplied names). */
 function activateApp(name) {
+  if (!verbs.isAllowedApp(name)) {
+    log("activateApp: refused app not in allowlist", String(name).slice(0, 40));
+    return;
+  }
   spawn("osascript", ["-e", `tell application "${name}" to activate`], {
     stdio: "ignore",
     detached: true,
   }).unref();
 }
 
-/** Fire-and-forget `open <url>`（cursor:// ディープリンク等）。絶対に throw しない。 */
+/** Fire-and-forget `open <url>` — cursor:// deep links ONLY. Never throws. */
 function openUrl(url) {
+  if (!lanecards.isAllowedOpenUrl(url)) {
+    log("openUrl: refused url (only cursor:// allowed)", String(url).slice(0, 40));
+    return;
+  }
   try {
     const child = spawn("open", [url], { stdio: "ignore", detached: true });
     child.on("error", (err) => log("open url spawn error", String(err)));
@@ -229,7 +285,7 @@ function currentProfileName() {
 function writeCurrentProfile(name) {
   const setting = readJson(SETTING_PATH, {});
   setting.CurrentProfile = name;
-  fs.writeFileSync(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
+  writeFileAtomic(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
   // Also update setting_source device entry when present
   const srcPath = SETTING_PATH.replace("setting.json", "setting_source.json");
   const src = readJson(srcPath, null);
@@ -239,7 +295,7 @@ function writeCurrentProfile(name) {
         d.CurrentProfile = name;
       }
     }
-    fs.writeFileSync(srcPath, JSON.stringify(src));
+    writeFileAtomic(srcPath, JSON.stringify(src));
   }
 }
 
@@ -343,67 +399,22 @@ function switchProfile(direction) {
   log("profile switch", direction, cur, "->", next.name, `(${profiles.length})`);
 }
 
+let pendingPollInFlight = false;
+
+/** POST (consuming) poll, one at a time — the next starts only after this ends. */
 async function pollPendingProfile() {
+  if (pendingPollInFlight) return;
+  pendingPollInFlight = true;
   try {
-    const data = await fetchJson(`${BRIDGE}/profile/pending?consume=1`);
+    const data = await requestJson(`${BRIDGE}/profile/pending?consume=1`, "POST");
     if (data?.pending?.name) {
       applyHostProfileSwitch(data.pending);
     }
   } catch {
     // bridge may be briefly down
+  } finally {
+    pendingPollInFlight = false;
   }
-}
-
-function findProfileDirByName(name) {
-  if (!fs.existsSync(PROFILES_DIR)) return null;
-  for (const dir of fs.readdirSync(PROFILES_DIR)) {
-    if (!dir.endsWith(".ulanziProfile")) continue;
-    const manifest = path.join(PROFILES_DIR, dir, "manifest.json");
-    const j = readJson(manifest, null);
-    if (j?.Name === name) return path.join(PROFILES_DIR, dir);
-  }
-  return null;
-}
-
-function requestPage(direction) {
-  const name = currentProfileName();
-  const dir = findProfileDirByName(name);
-  if (dir) {
-    const manifestPath = path.join(dir, "manifest.json");
-    const root = readJson(manifestPath, null);
-    const pages = root?.Pages?.Pages || [];
-    if (pages.length >= 2) {
-      let idx = pages.indexOf(root.Pages.Current);
-      if (idx < 0) idx = 0;
-      const nextIdx =
-        (idx + (direction === "prev" ? -1 : 1) + pages.length) % pages.length;
-      root.Pages.Current = pages[nextIdx];
-      fs.writeFileSync(manifestPath, JSON.stringify(root, null, 2) + "\n");
-      log("page file switch", name, idx, "->", nextIdx, pages[nextIdx]);
-    }
-  }
-
-  if (client.ws && client.ws.readyState === WebSocket.OPEN) {
-    const uuid =
-      direction === "prev"
-        ? "com.ulanzi.ulanzideck.page.prev"
-        : "com.ulanzi.ulanzideck.page.next";
-    client.ws.send(JSON.stringify({ uuid, cmd: "run", param: {} }));
-    client.ws.send(
-      JSON.stringify({
-        event: direction === "prev" ? "previousPage" : "nextPage",
-      }),
-    );
-  }
-
-  // Nudge Studio to reload current profile page
-  const script = `
-    try
-      tell application "Ulanzi Studio" to activate
-    end try
-  `;
-  spawn("osascript", ["-e", script], { stdio: "ignore", detached: true }).unref();
-  log("page request", direction);
 }
 
 const client = new UlanziClient(PLUGIN_UUID);
@@ -411,11 +422,14 @@ const client = new UlanziClient(PLUGIN_UUID);
 const keys = new Map();
 /** Last painted frame index per agent key (差分送信の基準). @type {Map<string, number>} */
 const lastKeyState = new Map();
-/** Last logical bridge state per agent key ("thinking" 等). @type {Map<string, string>} */
+// Per-SESSION bookkeeping is keyed by sessionKey(tool, agent.id) — never by the
+// physical key (actionid): lanes get re-assigned when sessions are promoted,
+// and elapsed time / long-thinking alert / read-receipt must follow the session.
+/** Last logical bridge state per session ("thinking" 等). @type {Map<string, string>} */
 const lastLogicalState = new Map();
-/** Time (ms) each agent key transitioned INTO done — drives the pop frame. @type {Map<string, number>} */
+/** Time (ms) each session transitioned INTO done — drives the pop frame. @type {Map<string, number>} */
 const doneAt = new Map();
-/** Time (ms) each agent key entered its CURRENT logical state (経過時間表示用). @type {Map<string, number>} */
+/** Time (ms) each session entered its CURRENT logical state (経過時間表示用). @type {Map<string, number>} */
 const stateSince = new Map();
 /** Last dynamic-card content key per agent key (差分レンダの基準). @type {Map<string, string>} */
 const lastCardKey = new Map();
@@ -423,7 +437,7 @@ const lastCardKey = new Map();
 const cardActive = new Set();
 /** Registered verb keys (guard-blocked flash targets). @type {Map<string, any>} */
 const verbKeys = new Map();
-/** 機能1a — レーン押下（既読）時刻 per agent key. @type {Map<string, number>} */
+/** 機能1a — レーン押下（既読）時刻 per session. @type {Map<string, number>} */
 const ackAt = new Map();
 /** OFFLINE カード用に保持する最後の正常タイトル per agent key. @type {Map<string, string>} */
 const lastTitle = new Map();
@@ -434,15 +448,28 @@ let bridgeFailStreak = 0;
 let paintInFlight = false;
 let needsEmptyFlash = true;
 
+/** Stable per-session key for the bookkeeping maps above. */
+function sessionKey(tool, agent, slot) {
+  const id = agent && typeof agent.id === "string" && agent.id ? agent.id : `empty-${slot}`;
+  return `${tool}\u001f${id}`;
+}
+
+/** Drop session bookkeeping for sessions that left the board of `tool`. */
+function pruneSessions(tool, liveKeys) {
+  const prefix = `${tool}\u001f`;
+  for (const map of [lastLogicalState, doneAt, stateSince, ackAt]) {
+    for (const k of map.keys()) {
+      if (k.startsWith(prefix) && !liveKeys.has(k)) map.delete(k);
+    }
+  }
+}
+
+/** Forget everything tied to a PHYSICAL key (tile) — session maps are pruned separately. */
 function forgetAgentKey(id) {
   keys.delete(id);
   lastKeyState.delete(id);
-  lastLogicalState.delete(id);
-  doneAt.delete(id);
-  stateSince.delete(id);
   lastCardKey.delete(id);
   cardActive.delete(id);
-  ackAt.delete(id);
   lastTitle.delete(id);
 }
 
@@ -453,6 +480,7 @@ function rememberVerbKey(actionid, msg, param) {
   for (const [id, meta] of verbKeys) {
     if (id !== String(actionid) && String(meta.key) === String(key)) {
       verbKeys.delete(id);
+      armedSent.delete(id); // tables that survive re-registration must be swept here
     }
   }
   verbKeys.set(String(actionid), {
@@ -706,12 +734,12 @@ function resetCardState() {
  * Phase A behavior for a single lane while cards are unavailable for it.
  * Also evicts any stale card so the frame actually overwrites the tile.
  */
-function paintFrameFallback(meta, logical, now) {
+function paintFrameFallback(meta, logical, now, sk) {
   if (cardActive.delete(meta.actionid)) {
     lastCardKey.delete(meta.actionid);
     lastKeyState.delete(meta.actionid);
   }
-  const frame = frames.frameFor(logical, now, doneAt.get(meta.actionid));
+  const frame = frames.frameFor(logical, now, doneAt.get(sk));
   if (lastKeyState.get(meta.actionid) !== frame) {
     client.setState([item(meta, frame)]);
     lastKeyState.set(meta.actionid, frame);
@@ -725,13 +753,13 @@ function paintFrameFallback(meta, logical, now) {
 async function paintToolFrames(tool, lanes, now) {
   const changed = [];
   const labels = [];
-  for (const { meta, logical } of lanes) {
+  for (const { meta, logical, sk } of lanes) {
     // Falling back from card mode: force a frame send over the stale card.
     if (cardActive.delete(meta.actionid)) {
       lastCardKey.delete(meta.actionid);
       lastKeyState.delete(meta.actionid);
     }
-    const frame = frames.frameFor(logical, now, doneAt.get(meta.actionid));
+    const frame = frames.frameFor(logical, now, doneAt.get(sk));
     const prevFrame = lastKeyState.get(meta.actionid);
     labels.push(STATE_LABEL[logical] || "?");
     // Diff on the frame index: animated states re-send only when their
@@ -758,7 +786,9 @@ async function paintToolFrames(tool, lanes, now) {
     return;
   }
   client.setState(changed.map((t) => item(t.meta, t.state)));
-  log("painted", tool, `${changed.length}keys`, labels.join(""));
+  // Animation frame flips (breathing/blinking) are not state changes: the
+  // label string is per LOGICAL state, so it only logs when a state changed.
+  logChanged(`painted ${tool}`, labels.join(""));
 }
 
 /**
@@ -767,26 +797,18 @@ async function paintToolFrames(tool, lanes, now) {
  * render failure degrades that lane to Phase A frames for this pass.
  */
 async function paintToolCards(tool, lanes, now) {
-  const sent = [];
-  for (const { meta, agent, logical } of lanes) {
+  for (const { meta, agent, logical, sk } of lanes) {
     if (!lanecards.isRenderableState(logical)) {
-      paintFrameFallback(meta, logical, now);
+      paintFrameFallback(meta, logical, now, sk);
       continue;
     }
     const title = typeof agent.title === "string" ? agent.title : "";
     const detail = typeof agent.detail === "string" ? agent.detail : "";
-    const pop = lanecards.wantsPop(logical, now, doneAt.get(meta.actionid));
+    const pop = lanecards.wantsPop(logical, now, doneAt.get(sk));
     // 長考アラート: thinking 15分継続で呼吸を速く（content key に含めるので
     // フリップ時の再レンダは1回だけ）。
-    const urgent = lanecards.isUrgentThinking(
-      logical,
-      now,
-      stateSince.get(meta.actionid),
-    );
-    const elapsedMin = lanecards.elapsedMinutes(
-      now,
-      stateSince.get(meta.actionid),
-    );
+    const urgent = lanecards.isUrgentThinking(logical, now, stateSince.get(sk));
+    const elapsedMin = lanecards.elapsedMinutes(now, stateSince.get(sk));
     const contentKey = lanecards.buildContentKey({
       tool,
       slot: meta.slot,
@@ -814,8 +836,8 @@ async function paintToolCards(tool, lanes, now) {
         ? { ok: false, error: "renderer unavailable" }
         : lanecards.parseRendererLine(reply);
     if (!parsed.ok) {
-      log("lane card render failed", `slot=${meta.slot}`, parsed.error);
-      paintFrameFallback(meta, logical, now);
+      logChanged(`lane card render failed ${meta.slot}`, parsed.error);
+      paintFrameFallback(meta, logical, now, sk);
       continue;
     }
     client.setState([lanecards.buildCardItem(meta, parsed.format, parsed.data)]);
@@ -824,9 +846,9 @@ async function paintToolCards(tool, lanes, now) {
     // The card owns the tile now — drop the frame diff so a later fallback
     // (or blink) is guaranteed to repaint instead of assuming its old frame.
     lastKeyState.delete(meta.actionid);
-    sent.push(`${meta.slot}:${logical}${parsed.format === "gif" ? "*" : ""}`);
+    // No per-render log: lane-state changes are logged by logLaneStates();
+    // elapsed-minute / pop re-renders are not state changes.
   }
-  if (sent.length) log("painted cards", tool, sent.join(" "));
 }
 
 /**
@@ -880,7 +902,16 @@ async function paintToolOffline(tool, now) {
     lastKeyState.delete(meta.actionid);
     sent.push(String(meta.slot));
   }
-  if (sent.length) log("painted offline", tool, sent.join(" "));
+  if (sent.length) logChanged(`painted offline ${tool}`, sent.join(" "));
+}
+
+/** One log line per tool, only when some lane's logical state actually changed. */
+function logLaneStates(tool, lanes) {
+  const sig = [...lanes]
+    .sort((a, b) => a.meta.slot - b.meta.slot)
+    .map((l) => `${l.meta.slot}:${l.logical}`)
+    .join(" ");
+  logChanged(`lane states ${tool}`, sig);
 }
 
 async function paint() {
@@ -899,7 +930,7 @@ async function paint() {
         successCount += 1;
       } catch (err) {
         failureCount += 1;
-        log("bridge fetch failed", String(err));
+        logChanged("bridge fetch failed", String(err)); // not every 150ms tick
       }
       const now = Date.now();
       if (!status) {
@@ -910,11 +941,13 @@ async function paint() {
         continue;
       }
       bridgeFailStreak = 0;
+      lastLogged.delete("bridge fetch failed");
       const agents = status.agents || [];
       // 機能2: レーン押下時の focusAction 解決用に最新スナップショットを保持。
       lastAgents.set(tool, agents);
-      /** @type {{ meta: any, agent: any, logical: string }[]} */
+      /** @type {{ meta: any, agent: any, logical: string, sk: string }[]} */
       const lanes = [];
+      const liveSessions = new Set();
       for (const meta of keys.values()) {
         if (meta.tool !== tool) continue;
         const agent = agents.find((a) => a.slot === meta.slot) || {
@@ -922,19 +955,21 @@ async function paint() {
         };
         const bridgeState =
           typeof agent.state === "string" ? agent.state : "empty";
-        const prevLogical = lastLogicalState.get(meta.actionid);
-        // Track when the lane entered its current state (経過時間の起点).
+        const sk = sessionKey(tool, agent, meta.slot);
+        liveSessions.add(sk);
+        const prevLogical = lastLogicalState.get(sk);
+        // Track when the SESSION entered its current state (経過時間の起点).
         // done→done_old は表示上の変換なので起点はブリッジ状態で数える。
         if (bridgeState !== prevLogical) {
-          stateSince.set(meta.actionid, now);
+          stateSince.set(sk, now);
         }
-        // Track the moment a lane ENTERS done — drives the pop frame/GIF.
+        // Track the moment a session ENTERS done — drives the pop frame/GIF.
         if (bridgeState === "done" && prevLogical !== "done") {
-          doneAt.set(meta.actionid, now);
+          doneAt.set(sk, now);
         } else if (bridgeState !== "done") {
-          doneAt.delete(meta.actionid);
+          doneAt.delete(sk);
         }
-        lastLogicalState.set(meta.actionid, bridgeState);
+        lastLogicalState.set(sk, bridgeState);
         if (typeof agent.title === "string" && agent.title) {
           lastTitle.set(meta.actionid, agent.title);
         }
@@ -942,13 +977,15 @@ async function paint() {
         const logical = lanecards.effectiveLaneState({
           state: bridgeState,
           updatedAt: Number(agent.updatedAt),
-          ackAt: ackAt.get(meta.actionid),
+          ackAt: ackAt.get(sk),
           nowMs: now,
         });
-        lanes.push({ meta, agent, logical });
+        lanes.push({ meta, agent, logical, sk });
       }
+      pruneSessions(tool, liveSessions);
       if (!lanes.length) continue;
 
+      logLaneStates(tool, lanes);
       // Boot wave always runs on Phase A frames; cards take over next tick.
       if (!needsEmptyFlash && laneRenderer.available()) {
         await paintToolCards(tool, lanes, now);
@@ -974,6 +1011,9 @@ const armedSent = new Map(); // verb actionid -> last sent state index
 
 function paintArmedVerbs(tool, lanes, now) {
   if (!ENABLE_ARMED_BLINK) return;
+  for (const id of armedSent.keys()) {
+    if (!verbKeys.has(id)) armedSent.delete(id);
+  }
   const anyInput = lanes.some((l) => l.logical === "needs_input");
   for (const meta of verbKeys.values()) {
     if (meta.verb !== "accept") continue;
@@ -989,47 +1029,6 @@ function paintArmedVerbs(tool, lanes, now) {
       armedSent.set(meta.actionid, want);
     }
   }
-}
-
-function handleNavAction(action, msg) {
-  const a = String(action || "");
-  const param = msg.param || {};
-  const ticks = Number(param.ticks || param.Steps || param.steps || 1);
-  const dir =
-    param.direction ||
-    param.Direction ||
-    (ticks < 0 || param.pressed === false ? "left" : null);
-
-  if (a.includes("profile.prev")) {
-    switchProfile("prev");
-    return true;
-  }
-  if (a.includes("profile.next")) {
-    switchProfile("next");
-    return true;
-  }
-  if (a.includes("page.prev")) {
-    requestPage("prev");
-    return true;
-  }
-  if (a.includes("page.next") && !a.includes("page.dial")) {
-    requestPage("next");
-    return true;
-  }
-  if (a.includes("page.dial") || a.includes("page")) {
-    if (dir === "left" || ticks < 0) {
-      requestPage("prev");
-      return true;
-    }
-    if (dir === "right" || ticks > 0) {
-      requestPage("next");
-      return true;
-    }
-    // press cycles forward
-    requestPage("next");
-    return true;
-  }
-  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1050,6 +1049,7 @@ const GUARD_SOUND = "/System/Library/Sounds/Basso.aiff";
 
 /** Fire-and-forget warning sound. Never throws, never blocks the verb path. */
 function playGuardSound() {
+  if (process.env.VIBE_DECK_NO_SOUND === "1") return; // tests / quiet mode
   try {
     const child = spawn("afplay", [GUARD_SOUND], {
       stdio: "ignore",
@@ -1087,13 +1087,13 @@ function toolFromContext(param) {
   return null;
 }
 
-/** Fetch agent states from the bridge. Returns null when unreachable (= guard fails safe). */
-async function fetchAgentStates(tool) {
+/** Fetch the full /status snapshot. Returns null when unreachable (= guard fails safe). */
+async function fetchStatus(tool) {
   try {
     const status = await fetchJson(
       `${BRIDGE}/status?tool=${encodeURIComponent(tool)}`,
     );
-    return Array.isArray(status?.agents) ? status.agents : [];
+    return status && typeof status === "object" ? status : null;
   } catch (err) {
     log("verb: bridge unreachable", String(err));
     return null;
@@ -1101,34 +1101,44 @@ async function fetchAgentStates(tool) {
 }
 
 /**
- * Auto-focus: activate the tool's app, wait, then verify frontmost.
- * Returns true only when the expected app is verified frontmost.
+ * Activate the tool's app, then deliver the keys with ONE osascript that
+ * checks the frontmost process itself (verbs.buildGuardedVerbScript): if the
+ * focus moved to anything else the script sends nothing and reports it.
+ * Bounded retry — never loops forever.
  */
-async function focusAndVerify(tool) {
+async function focusAndSend(verbName, tool) {
   const app = verbs.appForTool(tool);
-  if (!app) {
-    log("verb: no app mapping for tool", tool);
+  const script = verbs.buildGuardedVerbScript(verbName, tool);
+  if (!app || !script) {
+    log("verb: no app/key mapping", verbName, tool);
     return false;
   }
   for (let attempt = 1; attempt <= FOCUS_MAX_ATTEMPTS; attempt++) {
     activateApp(app);
     await sleep(FOCUS_SETTLE_MS);
-    let front;
+    let out;
     try {
-      front = await runOsascript(verbs.buildFrontmostScript());
+      out = await runOsascript(script);
     } catch (err) {
-      log("verb: frontmost check failed", String(err));
-      continue;
+      log("verb: send failed", verbName, tool, String(err));
+      return false;
     }
-    if (front === app) return true;
-    log("verb: frontmost mismatch", `expected=${app}`, `actual=${front}`, `attempt=${attempt}`);
+    const res = verbs.parseGuardedResult(out);
+    if (res.sent) return true;
+    log(
+      "verb: not sent — frontmost mismatch",
+      `expected=${app}`,
+      `actual=${res.frontmost}`,
+      res.error || "",
+      `attempt=${attempt}`,
+    );
   }
   return false;
 }
 
 /**
- * Full verb pipeline: bridge status → guard → activate → settle →
- * frontmost verify → keystroke send. Logs every branch.
+ * Full verb pipeline: bridge status → guard (bridge ok / fresh / visible
+ * lanes) → activate → single guarded send. Logs every branch.
  */
 async function handleVerbAction(verbName, tool, actionid) {
   if (!verbs.isValidVerb(verbName)) {
@@ -1154,8 +1164,8 @@ async function handleVerbAction(verbName, tool, actionid) {
   try {
     // Guarded verbs need bridge state; unguarded ones skip the round-trip.
     const needsGuard = verbs.GUARDED_VERBS.includes(verbName);
-    const agentStates = needsGuard ? await fetchAgentStates(tool) : [];
-    const guard = verbs.evaluateVerbGuard(verbName, tool, agentStates);
+    const status = needsGuard ? await fetchStatus(tool) : null;
+    const guard = verbs.evaluateStatusGuard(verbName, tool, status);
     if (!guard.allowed) {
       log("verb: guard blocked", verbName, tool, guard.reason);
       playGuardSound();
@@ -1168,182 +1178,40 @@ async function handleVerbAction(verbName, tool, actionid) {
     }
     log("verb: guard ok", verbName, tool, guard.reason);
 
-    if (!(await focusAndVerify(tool))) {
-      log("verb: focus verification failed, not sending", verbName, tool);
-      return;
-    }
-
-    const script = verbs.buildVerbScript(verbName, tool);
-    if (!script) {
-      log("verb: no key mapping", verbName, tool);
-      return;
-    }
-    try {
-      await runOsascript(script);
+    if (await focusAndSend(verbName, tool)) {
       log("verb: sent", verbName, tool);
-    } catch (err) {
-      log("verb: send failed", verbName, tool, String(err));
+    } else {
+      log("verb: not delivered", verbName, tool);
     }
   } finally {
     verbInFlight = false;
   }
 }
 
-// --- Dials -----------------------------------------------------------------
+// --- Dial key -----------------------------------------------------------------
+// Studio never delivers dial ROTATION to plugins (left-dial rotation is a
+// stock Hyper+J/L hotkey handled by the dial-hotkeys resident). The only dial
+// action the plugin still serves is the Page 3 "Tool" KEY (dial.tool, mode
+// "cycle"), which cycles the profile ring.
 
-const LANE_COUNT = 5;
-let selectedLane = 1;
-let laneBusy = false;
-
-/** Blink the selected lane key (empty ↔ current state, 2 round trips). */
-async function blinkLane(meta) {
-  const restore = lastKeyState.get(meta.actionid) ?? STATE_INDEX.empty;
-  for (let i = 0; i < 2; i++) {
-    client.setState([item(meta, STATE_INDEX.empty)]);
-    await sleep(150);
-    client.setState([item(meta, restore)]);
-    await sleep(150);
-  }
-  // Force a repaint so the tile settles on the true bridge state
-  // (frame mode AND card mode — the blink overwrote any dynamic card).
-  lastKeyState.delete(meta.actionid);
-  lastCardKey.delete(meta.actionid);
-  cardActive.delete(meta.actionid);
-}
-
-/** Rotate handler for dial.lane: select lane, blink it, notify session name. */
-async function handleLaneRotate(direction, param) {
-  if (laneBusy) {
-    log("dial.lane: busy, dropping tick");
-    return;
-  }
-  laneBusy = true;
-  try {
-    const delta = direction === "left" ? -1 : 1;
-    selectedLane = ((selectedLane - 1 + delta + LANE_COUNT) % LANE_COUNT) + 1;
-    const tool = toolFromContext(param);
-    log("dial.lane: selected", selectedLane, tool || "tool-unknown");
-
-    let sessionLabel = `Lane ${selectedLane}`;
-    if (tool) {
-      const agents = await fetchAgentStates(tool);
-      if (agents) {
-        const agent = agents.find((a) => Number(a?.slot) === selectedLane);
-        if (agent) {
-          sessionLabel = String(agent.title || agent.id || sessionLabel);
-          if (agent.state) sessionLabel += ` (${agent.state})`;
-        } else {
-          sessionLabel += " (empty)";
-        }
-      } else {
-        sessionLabel += " (bridge offline)";
-      }
-    }
-    try {
-      await runOsascript(
-        verbs.buildNotificationScript(sessionLabel, "Vibe Deck — Lane"),
-      );
-    } catch (err) {
-      log("dial.lane: notification failed", String(err));
-    }
-
-    const meta = [...keys.values()].find(
-      (k) =>
-        k.slot === selectedLane &&
-        (!tool || k.tool === tool) &&
-        String(k.uuid || "").includes(".agent"),
-    );
-    if (meta) {
-      await blinkLane(meta);
-    } else {
-      log("dial.lane: no key registered for lane", selectedLane);
-    }
-  } finally {
-    laneBusy = false;
-  }
-}
-
-/** Route dial rotation events. Returns true when handled. */
-function handleDialRotate(action, direction, param) {
-  const a = String(action || "");
-  if (a.includes("dial.tool")) {
-    switchProfile(direction === "left" ? "prev" : "next");
-    return true;
-  }
-  if (a.includes("dial.lane")) {
-    handleLaneRotate(direction, param).catch((e) =>
-      log("dial.lane rotate error", String(e)),
-    );
-    return true;
-  }
-  if (a.includes("dial.autonomy")) {
-    const verbName = direction === "left" ? "autonomy_fast" : "autonomy_deep";
-    handleVerbAction(verbName, toolFromContext(param)).catch((e) =>
-      log("dial.autonomy rotate error", String(e)),
-    );
-    return true;
-  }
-  return false;
-}
-
-/**
- * Route a `run` cmd on a dial action. Some hosts deliver rotation as `run`
- * with ticks/direction params — detect that and forward; otherwise it's a press.
- */
-function handleDialRun(action, param) {
-  const a = String(action || "");
-  if (!a.includes("dial.")) return false;
-  const ticks = Number(param?.ticks ?? param?.Steps ?? param?.steps ?? 0);
-  const dir = param?.direction || param?.Direction || null;
-  if ((Number.isFinite(ticks) && ticks !== 0) || dir === "left" || dir === "right") {
-    return handleDialRotate(
-      a,
-      ticks < 0 || dir === "left" ? "left" : "right",
-      param,
-    );
-  }
-  return handleDialPress(a, param);
-}
-
-/** Route dial press (run) events. Returns true when handled. */
+/** Route a dial.* `run` (key press). Returns true when handled. */
 function handleDialPress(action, param) {
   const a = String(action || "");
-  if (a.includes("dial.tool")) {
-    // Keypad "Tool" key (mode: "cycle") — Studio never routes Encoder events
-    // to plugins, so tool switching lives on a key that cycles the ring.
-    if (String(param?.mode || "") === "cycle") {
-      switchProfile("next");
-      log("dial.tool key: cycle next");
-      return true;
-    }
-    const tool = toolFromContext(param);
-    const app = tool ? verbs.appForTool(tool) : null;
-    if (app) {
-      activateApp(app);
-      log("dial.tool press: activate", app);
-    } else {
-      log("dial.tool press: tool unknown, ignoring");
-    }
+  if (!a.includes("dial.tool")) return false;
+  if (String(param?.mode || "") === "cycle") {
+    switchProfile("next");
+    log("dial.tool key: cycle next");
     return true;
   }
-  if (a.includes("dial.lane")) {
-    const tool = toolFromContext(param);
-    const app = tool ? verbs.appForTool(tool) : null;
-    if (app) {
-      activateApp(app);
-      log("dial.lane press: activate", app, "lane", selectedLane);
-    } else {
-      log("dial.lane press: tool unknown, ignoring");
-    }
-    return true;
+  const tool = toolFromContext(param);
+  const app = tool ? verbs.appForTool(tool) : null;
+  if (app) {
+    activateApp(app);
+    log("dial.tool press: activate", app);
+  } else {
+    log("dial.tool press: tool unknown, ignoring");
   }
-  if (a.includes("dial.autonomy")) {
-    handleVerbAction("mode", toolFromContext(param)).catch((e) =>
-      log("dial.autonomy press error", String(e)),
-    );
-    return true;
-  }
-  return false;
+  return true;
 }
 
 client.on("add", remember);
@@ -1359,8 +1227,7 @@ client.on("run", async (msg) => {
     );
     return;
   }
-  if (handleDialRun(a, param)) return;
-  if (handleNavAction(action, msg)) return;
+  if (handleDialPress(a, param)) return;
   if (a.includes("refresh")) {
     lastKeyState.clear();
     resetCardState();
@@ -1368,7 +1235,7 @@ client.on("run", async (msg) => {
     await paint();
     return;
   }
-  if (a.includes("agent") || a.includes("focus")) {
+  if (a.includes("agent")) {
     handleAgentPress(msg, param);
   }
 });
@@ -1384,12 +1251,15 @@ function handleAgentPress(msg, param) {
     msg.actionid || msg.ActionID || param.actionid || "",
   );
   const meta = actionid ? keys.get(actionid) : undefined;
-  // 既読は押された該当レーンのみ（updatedAt が押下時刻より古い done を idle 化）。
-  if (actionid) {
-    ackAt.set(actionid, Date.now());
-  }
   const laneTool = meta?.tool || tool;
   const slot = meta?.slot ?? Number(param.slot || param.Slot || 0);
+  // 既読は「押された時点でそのレーンにいるセッション」のみ（セッション単位）。
+  const pressed = (lastAgents.get(laneTool) || []).find(
+    (a) => a && Number(a.slot) === Number(slot),
+  );
+  if (pressed) {
+    ackAt.set(sessionKey(laneTool, pressed, slot), Date.now());
+  }
   const focus = lanecards.resolveFocusAction(lastAgents.get(laneTool), slot);
   if (focus?.kind === "open_url") {
     openUrl(focus.payload);
@@ -1407,37 +1277,15 @@ function handleAgentPress(msg, param) {
   log("agent press: activate fallback", `slot=${slot}`, app);
 }
 
-for (const evt of [
-  "dialRotate",
-  "rotate",
-  "knob_rotate",
-  "dial-rotate",
-  "encoder",
-]) {
-  client.on(evt, (msg) => {
-    const action = msg.action || msg.Action || msg.uuid || "";
-    const param = msg.param || msg.payload || {};
-    const ticks = Number(param.ticks ?? param.Steps ?? param.steps ?? msg.ticks ?? 0);
-    const direction =
-      ticks < 0 || param.direction === "left" || param.Direction === "left"
-        ? "left"
-        : "right";
-    if (handleDialRotate(action, direction, param)) return;
-    if (String(action).includes("page")) {
-      requestPage(direction === "left" ? "prev" : "next");
-      return;
-    }
-    if (String(action).includes("profile")) {
-      switchProfile(direction === "left" ? "prev" : "next");
-    }
-  });
-}
-
 const host = process.argv[2] || "127.0.0.1";
 const port = process.argv[3] || "2394";
 log("boot", { host, port, argv: process.argv.slice(2), paintMs: PAINT_MS });
 client.connect(host, port);
 setInterval(() => {
-  pollPendingProfile().catch(() => {});
   paint().catch((e) => log("paint error", String(e)));
 }, PAINT_MS);
+// Pending profile switches (from the dial-hotkeys resident) are polled slowly
+// and never overlap (pollPendingProfile is single-flight).
+setInterval(() => {
+  pollPendingProfile().catch(() => {});
+}, PENDING_POLL_MS);

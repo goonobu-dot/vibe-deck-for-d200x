@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -38,6 +44,13 @@ function readJson<T>(path: string, fallback: T): T {
   }
 }
 
+/** Temp file + rename: Studio never sees a half-written settings file. */
+function writeFileAtomic(path: string, data: string): void {
+  const tmp = `${path}.vibe-tmp-${process.pid}`;
+  writeFileSync(tmp, data);
+  renameSync(tmp, path);
+}
+
 function scanProfiles(): ProfileInfo[] {
   if (!existsSync(PROFILES)) return [];
   const out: ProfileInfo[] = [];
@@ -74,7 +87,7 @@ export function currentProfileName(): string {
 export function writeCurrentProfile(name: string): void {
   const setting = readJson<Record<string, unknown>>(SETTING, {});
   setting.CurrentProfile = name;
-  writeFileSync(SETTING, `${JSON.stringify(setting, null, "\t")}\n`);
+  writeFileAtomic(SETTING, `${JSON.stringify(setting, null, "\t")}\n`);
 
   const src = readJson<{ Devices?: Array<Record<string, unknown>> } | null>(
     SETTING_SOURCE,
@@ -86,7 +99,7 @@ export function writeCurrentProfile(name: string): void {
         d.CurrentProfile = name;
       }
     }
-    writeFileSync(SETTING_SOURCE, JSON.stringify(src));
+    writeFileAtomic(SETTING_SOURCE, JSON.stringify(src));
   }
 }
 

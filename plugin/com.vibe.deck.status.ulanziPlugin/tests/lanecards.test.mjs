@@ -408,3 +408,34 @@ test("buildRenderRequest passes urgent through strictly", () => {
     false,
   );
 });
+
+// --- I9: allowlists ----------------------------------------------------------
+
+test("open_url is limited to cursor:// (other schemes / file URLs are refused)", () => {
+  const mk = (payload) => [{ slot: 1, focusAction: { kind: "open_url", payload } }];
+  assert.ok(lanecards.resolveFocusAction(mk("cursor://file/Users/a/b"), 1));
+  for (const bad of [
+    "https://evil.example/x",
+    "file:///etc/passwd",
+    "x-apple.systempreferences:com.apple.preference",
+    "vscode://file/a",
+    "cursor:// with space",
+    "cursor://a\nb",
+    "javascript:alert(1)",
+    " cursor://file/a",
+  ]) {
+    assert.equal(lanecards.resolveFocusAction(mk(bad), 1), null, bad);
+  }
+  assert.equal(lanecards.isAllowedOpenUrl("cursor://file/x"), true);
+  assert.equal(lanecards.isAllowedOpenUrl(42), false);
+});
+
+test("activate_app is limited to the four tool apps (no AppleScript injection)", () => {
+  const mk = (payload) => [{ slot: 1, focusAction: { kind: "activate_app", payload } }];
+  for (const ok of ["Claude", "ChatGPT", "Cursor", "Antigravity"]) {
+    assert.deepEqual(lanecards.resolveFocusAction(mk(ok), 1), { kind: "activate_app", payload: ok });
+  }
+  for (const bad of ['Finder" to quit --', "Safari", "claude", 'Cursor"', ""]) {
+    assert.equal(lanecards.resolveFocusAction(mk(bad), 1), null, bad);
+  }
+});

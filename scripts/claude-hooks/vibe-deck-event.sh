@@ -16,7 +16,10 @@ except Exception:
     sys.exit(0)
 if not isinstance(d, dict):
     sys.exit(0)
+import re
 sid = str(d.get("session_id", ""))
+if not re.fullmatch(r"[A-Za-z0-9-]{1,128}", sid):
+    sys.exit(0)
 if state == "needs_input":
     kind = str(d.get("notification_type", ""))
     msg = str(d.get("message", "")).lower()
@@ -26,5 +29,5 @@ if state == "needs_input":
 print(sid)
 ' "$STATE" 2>/dev/null)"
 [ -n "$SID" ] || exit 0
-/usr/bin/curl -s --max-time 1 "http://127.0.0.1:${PORT}/event?tool=claude&state=${STATE}&session=${SID}" >/dev/null 2>&1 || true
+/usr/bin/curl -s --max-time 1 -X POST -H "X-Vibe-Deck: 1" "http://127.0.0.1:${PORT}/event?tool=claude&state=${STATE}&session=${SID}" >/dev/null 2>&1 || true
 exit 0

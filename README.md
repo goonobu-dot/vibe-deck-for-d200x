@@ -16,7 +16,7 @@ Inspired by OpenAI's Codex Micro — and built to go further: one unified layout
 - **Approval flow via Claude Code hooks** — Notification / Stop hooks report to the bridge's `/event` endpoint, so a lane turns orange the moment approval is requested. While a lane is orange, the Accept key itself blinks orange (Armed).
 - **Web dashboard** — `http://127.0.0.1:17823/dashboard` shows every tool's lanes live in a browser on the same Mac.
 - **Auto-focus pipeline** — every action key activates the target app, verifies it is frontmost, then sends the keystroke. No manual focusing.
-- **Three dials + a Tool key** — scroll, session/chat switching, and an autonomy-menu dial (inspired by Codex Micro's effort dial); a dedicated Tool key cycles Claude Code → Codex → Cursor → Gemini.
+- **Three dials + a Tool key** — the left dial rotation switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is an autonomy-menu jog dial (inspired by Codex Micro's effort dial); a dedicated Tool key on Page 3 cycles the tools too. Left-dial tool switching is handled by a small resident (`scripts/dial-hotkeys`, LaunchAgent `com.vibe.deck.dialhotkeys`) that `install.sh` builds and installs: Studio never delivers dial rotation to plugins, so the dial sends Hyper(⌃⌥⇧⌘)+J / L and the resident turns it into a bridge call.
 - **Skills page** — 8 shared prompt starters (Plan / Implement / Review / Fix / Test / Explain / Commit / Summary).
 
 ## Status colors — see your agents' state at a glance
@@ -46,7 +46,7 @@ The colors update live (~150 ms paint loop) — e.g. white → blue when the age
 | Page 2 | 8 prompt starters (same on every tool) |
 | Page 3 | Tool switch / Refresh / Settings / Help / Model + per-tool zone |
 | Bottom hardware buttons | Page prev / next |
-| Dials (L / M / R) | Scroll / Session switch / Autonomy menu |
+| Dials (L / M / R) | Tool switch (rotate; press = model menu) / Session switch / Autonomy menu jog |
 
 ## Requirements
 
@@ -60,12 +60,14 @@ The colors update live (~150 ms paint loop) — e.g. white → blue when the age
 ./scripts/install.sh
 ```
 
+`install.sh` also builds the dial-hotkeys resident with `xcrun swiftc` (needs Xcode Command Line Tools) and installs it as the LaunchAgent `com.vibe.deck.dialhotkeys`; the bridge LaunchAgent restarts itself (`KeepAlive`) if a collector ever hangs.
+
 Then fully quit and restart Ulanzi Studio, and allow **Accessibility** and **Automation (System Events)** for Ulanzi Studio in System Settings → Privacy & Security (a one-time dialog appears on first key press).
 
 ## Demo mode
 
 ```bash
-cd bridge && VIBE_DECK_DEMO=1 node dist/index.js
+VIBE_DECK_DEMO=1 ./scripts/start-bridge.sh   # separate port 17824; the real bridge is untouched
 ```
 
 All lanes cycle through every status color every 2.5 s.

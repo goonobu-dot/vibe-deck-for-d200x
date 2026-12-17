@@ -1,49 +1,37 @@
 #!/usr/bin/env bash
+# Restart the bridge. The LaunchAgent (com.vibe.deck.bridge, installed by
+# install.sh) is the ONLY supervisor of the real bridge — this script just
+# rebuilds and kickstarts it. Starting a second copy by hand would fight the
+# LaunchAgent for the port (EADDRINUSE crash loop).
+#
+# Demo mode is opt-in only:  VIBE_DECK_DEMO=1 scripts/start-bridge.sh
+# It runs a foreground demo bridge on a SEPARATE port (default 17824) and never
+# touches the LaunchAgent's bridge.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PORT="${VIBE_DECK_PORT:-17823}"
-DEMO="${VIBE_DECK_DEMO:-1}"
-LOG="/tmp/vibe-deck-bridge.log"
-WRAPPER_LOG="/tmp/vibe-deck-bridge-wrapper.log"
-PIDFILE="/tmp/vibe-deck-bridge.pid"
-NODE="$(command -v node)"
+LABEL="com.vibe.deck.bridge"
 
 cd "$ROOT/bridge"
 npm run build >/dev/null
 
-# Stop previous wrapper/bridge
-if [[ -f "$PIDFILE" ]]; then
-  kill "$(cat "$PIDFILE")" 2>/dev/null || true
+if [[ "${VIBE_DECK_DEMO:-0}" == "1" ]]; then
+  DEMO_PORT="${VIBE_DECK_DEMO_PORT:-17824}"
+  echo "demo bridge on http://127.0.0.1:${DEMO_PORT} (Ctrl-C to stop; the real bridge is untouched)"
+  exec env VIBE_DECK_DEMO=1 VIBE_DECK_PORT="$DEMO_PORT" node "$ROOT/bridge/dist/index.js"
 fi
-pkill -f "vibe-deck/bridge/dist/index.js" 2>/dev/null || true
-pkill -f "vibe-deck-bridge-wrapper" 2>/dev/null || true
-sleep 0.3
 
-WRAPPER="/tmp/vibe-deck-bridge-wrapper.sh"
-cat >"$WRAPPER" <<EOF
-#!/bin/bash
-# vibe-deck-bridge-wrapper
-export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:\$PATH"
-while true; do
-  echo "[\$(date '+%Y-%m-%dT%H:%M:%S%z')] starting demo=\$DEMO" >>"$WRAPPER_LOG"
-  VIBE_DECK_DEMO="$DEMO" VIBE_DECK_PORT="$PORT" "$NODE" "$ROOT/bridge/dist/index.js" >>"$LOG" 2>&1
-  code=\$?
-  echo "[\$(date '+%Y-%m-%dT%H:%M:%S%z')] exited code=\$code; restart in 1s" >>"$WRAPPER_LOG"
-  sleep 1
-done
-EOF
-chmod +x "$WRAPPER"
-
-# Detach fully from parent shell/job control
-/bin/bash "$WRAPPER" >/dev/null 2>&1 &
-echo $! >"$PIDFILE"
-disown $! 2>/dev/null || true
-sleep 1
-
-if curl -fsS "http://127.0.0.1:$PORT/health"; then
-  echo
-  echo "bridge OK (wrapper pid $(cat "$PIDFILE"), demo=$DEMO)"
-else
-  echo "bridge failed to start; see $LOG / $WRAPPER_LOG" >&2
+PORT="${VIBE_DECK_PORT:-17823}"
+if ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+  echo "LaunchAgent $LABEL is not loaded. Run scripts/install.sh first." >&2
   exit 1
 fi
+launchctl kickstart -k "gui/$(id -u)/$LABEL"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
+    echo "bridge OK on :${PORT}"
+    exit 0
+  fi
+  sleep 0.5
+done
+echo "bridge did not answer on :${PORT}; see ~/Library/Logs/vibe-deck-bridge.err.log" >&2
+exit 1

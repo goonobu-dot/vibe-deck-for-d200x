@@ -58,18 +58,44 @@ launchctl unload "$LAUNCH_AGENT" 2>/dev/null || true
 launchctl load "$LAUNCH_AGENT" 2>/dev/null || true
 launchctl kickstart -k "gui/$(id -u)/com.vibe.deck.bridge" 2>/dev/null || true
 
-pkill -f "vibe-deck/bridge/dist/index.js" 2>/dev/null || true
-sleep 0.3
-# Prefer LaunchAgent; fallback direct start
-if ! curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
-  VIBE_DECK_PORT="$PORT" node "$ROOT/bridge/dist/index.js" >>"$HOME/Library/Logs/vibe-deck-bridge.out.log" 2>&1 &
-  sleep 1
-fi
-
+# The LaunchAgent is the only supervisor (KeepAlive). Never start a second
+# bridge by hand here — it would fight the LaunchAgent for the port.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break
+  sleep 0.5
+done
 if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null; then
   echo "==> Bridge OK on :$PORT"
 else
   echo "==> Bridge health check failed — see ~/Library/Logs/vibe-deck-bridge.*.log"
+fi
+
+echo "==> Build dial hotkeys resident (left dial rotation = tool switch)"
+DIAL_DIR="$ROOT/scripts/dial-hotkeys"
+DIAL_BIN="$DIAL_DIR/vibe-deck-dial-hotkeys"
+DIAL_AGENT="$HOME/Library/LaunchAgents/com.vibe.deck.dialhotkeys.plist"
+if xcrun swiftc -O "$DIAL_DIR/VibeDeckDialHotkeys.swift" -o "$DIAL_BIN"; then
+  cat > "$DIAL_AGENT" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.vibe.deck.dialhotkeys</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$DIAL_BIN</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+EOF
+  launchctl unload "$DIAL_AGENT" 2>/dev/null || true
+  launchctl load "$DIAL_AGENT" 2>/dev/null || true
+  echo "==> Dial hotkeys LaunchAgent loaded (com.vibe.deck.dialhotkeys)"
+else
+  echo "==> WARNING: swiftc failed (install Xcode Command Line Tools: xcode-select --install). Left-dial tool switching will not work until then." >&2
 fi
 
 cat <<MSG
@@ -78,8 +104,9 @@ Install complete.
 
 Next steps:
 1. Quit & reopen Ulanzi Studio
-2. Use bottom L/R buttons to cycle profiles (all N in Studio)
-3. Use rightmost dial to switch pages 1/2/3
+2. Left dial rotation switches the tool (Claude Code -> Codex -> Cursor -> Gemini) via the
+   dial-hotkeys resident installed above (the dial sends Hyper+J / Hyper+L)
+3. Bottom L/R buttons switch pages (Studio stock page prev/next)
 4. Accessibility + Automation: allow Ulanzi Studio
 
 Manual: $ROOT/docs/取扱説明書.md

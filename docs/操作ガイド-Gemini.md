@@ -93,6 +93,8 @@ Antigravity の会話（最大5つ）が**全面1色のカード**（状態色�
 | 中 | 会話移動（⌥↑ 前 / ⌥↓ 次） | ⌘K（会話ピッカー） |
 | 右 | **メニュー選択ジョグ**（開いているメニュー内を ↑/↓ で移動） | **Return（確定）** |
 
+左ダイヤルの回転によるツール切替は、`scripts/install.sh` が導入する常駐 `dial-hotkeys`（LaunchAgent `com.vibe.deck.dialhotkeys`）が担当します（Swift のビルドも install.sh が行います）。
+
 **モデルを変える手順**: Page 3 の Model キー（または左ダイヤルを押す）でモデル選択を開く → 右ダイヤルを回して選ぶ → 右ダイヤルを押して確定。
 
 **ツール切替は Page 3 の Tool キー**でもできます。押すたび Claude→Codex→Cursor→Gemini と巡回し、Studio が自動再起動して切り替わります（約9秒・数秒消灯は正常）。

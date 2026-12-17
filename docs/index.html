@@ -478,8 +478,8 @@
         </div>
         <div class="feat" style="--fa:var(--codex)">
           <h3><span class="en">Dials + Tool key</span><span class="ja">ダイヤルと Tool キー</span></h3>
-          <p><span class="en">The left dial scrolls, the middle dial switches sessions/chats, and the right dial opens the autonomy menu (Effort / command menu / model). The Tool key on Page 3 cycles Claude ↔ Codex ↔ Cursor (Studio auto-restarts, ~9 s).</span>
-          <span class="ja">左ダイヤルはスクロール、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）。ツール切替は Page 3 の Tool キー（Studio が自動再起動・約9秒）。</span></p>
+          <p><span class="en">Rotating the left dial switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is a jog dial for the autonomy menu (Effort / command menu / model). The Tool key on Page 3 cycles the tools too (Studio auto-restarts, ~9 s). Left-dial switching runs through a small resident, <kbd>dial-hotkeys</kbd> (LaunchAgent <code>com.vibe.deck.dialhotkeys</code>), which <code>install.sh</code> builds and installs: the dial sends Hyper+J / L and the resident calls the bridge.</span>
+          <span class="ja">左ダイヤルの回転でツール切替（Claude Code → Codex → Cursor → Gemini）、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）のジョグ。Page 3 の Tool キーでも切替できます（Studio が自動再起動・約9秒）。左ダイヤルの切替は常駐 <kbd>dial-hotkeys</kbd>（LaunchAgent <code>com.vibe.deck.dialhotkeys</code>）が担当し、<code>install.sh</code> が Swift のビルドと設置まで行います（ダイヤルが Hyper+J / L を送り、常駐が bridge を呼ぶ）。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-done)">
           <h3><span class="en">Auto-focus, then send</span><span class="ja">自動前面化→送出</span></h3>
@@ -607,7 +607,7 @@
           <div class="phys" aria-hidden="true">
             <div class="pbtn">‹ PAGE</div>
             <div class="pbtn">PAGE ›</div>
-            <div class="dialcell"><div class="dial"></div><span class="dl">Scroll</span></div>
+            <div class="dialcell"><div class="dial"></div><span class="dl">Tool</span></div>
             <div class="dialcell"><div class="dial"></div><span class="dl">Session</span></div>
             <div class="dialcell"><div class="dial"></div><span class="dl">Autonomy</span></div>
           </div>

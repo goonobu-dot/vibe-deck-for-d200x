@@ -200,3 +200,29 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - ~~中ダイヤルの「レーン選択」はMVP: 点滅＋通知表示＋押しでアプリ前面化~~ **改訂: Studio が Encoder→プラグイン配信を持たないため未提供。中ダイヤルは標準ホットキーのセッション/チャット移動（「ダイヤル」節が正）**
 - Claude の Voice（⇪）は環境依存で不安定（既知）。配置は維持
 - docs/（取扱説明書・クイックリファレンス等）は実装確定後にリーダーが改訂
+
+## 安全性・運用の是正（2026-12-17・独立レビュー対応）
+
+**承認キーの誤爆防止（C2）**
+- 最前面アプリの確認とキー送出を **1本の osascript**（`verbs.buildGuardedVerbScript`）に統合。System Events で frontmost のプロセス名が期待どおり（Claude / ChatGPT / Cursor / Antigravity）のときだけ送り、違えば `MISMATCH:<名前>` を返して何も送らない。キー段ごとに再確認し、クリップボードは全出口で復元
+- ガード（`verbs.evaluateStatusGuard`）: `status.bridge === "ok"`、`updatedAt` が5秒以内、**可視レーン（slot 1〜5）の agent のみ**を判定対象。不可視スロット6〜8の needs_input では通さない。gemini の「thinking でも accept/reject 可」は維持（上の条件は gemini にも適用）
+- 日本語入力対策: 修飾なし単一文字は key code（a=0, d=2）、文字列（/permissions /fast /plan）はクリップボード退避→⌘V→Return→復元
+
+**bridge**
+- `applyEvents` → `assignSlots` の順に変更（フックで橙になったセッションが可視レーンへ昇格）。`finalizeAgents()` に集約、`/event` は直近の生データから即再構築
+- キャッシュ寿命 1500ms（ループ 700ms 以上）。`buildStatus` からの追い打ち収集を廃止（収集は定期ループのみ）。収集は世代管理でツールごとに1本、実際に終わるまで次を始めない。30秒以上終わらなければ stderr に書いて `exit(1)`（LaunchAgent の KeepAlive で再起動）
+- `server.on("error")`: `EADDRINUSE` は分かるメッセージで `exit(1)`。`scripts/start-bridge.sh` は LaunchAgent を kickstart するだけに置換（デモは `VIBE_DECK_DEMO=1` 明示時のみ・別ポート17824）。install.sh の pkill＋直接起動フォールバックを廃止（二重起動経路の除去）
+- ローカルAPI: CORS（`Access-Control-Allow-Origin: *`）廃止、Host が `127.0.0.1:<port>` / `localhost:<port>` 以外は 403、状態を変える `/event` `/profile/next|prev` `/invalidate` `/profile/pending?consume=1` は **POST＋`X-Vibe-Deck: 1`** 必須（GET=405、ヘッダー無し=403）。`/event` の session は英数字と `-` のみ（それ以外 400）。`/status?fresh=1` は廃止。呼び出し側（plugin.js / vibe-deck-event.sh / VibeDeckDialHotkeys.swift / switch-profile.py）を全て対応
+
+**plugin**
+- `activateApp` はアプリ名を4ツールの許可リスト、`openUrl` は `cursor://` のみ（`resolveFocusAction` も同じ検証）
+- ログ: 状態が変わったときだけ書く（`logChanged`）、5MB超で `.1` に回す。`armedSent` は再登録時に掃除
+- `stateSince / doneAt / ackAt / lastLogicalState` は `tool+agent.id` キー（セッション単位。レーン昇格で入れ替わっても経過時間・長考アラート・既読が付いてくる）
+- `pollPendingProfile`: 1秒間隔・単一飛行（POST）。Studio 設定ファイルの書き込みは一時ファイル→rename
+- STATE_LABEL に done_old / offline を追加
+
+**M1 削除（死んだコード）**: Studio はダイヤル回転をプラグインに配信しない（実機検証済み）ため、`dial.lane` / `dial.autonomy` の回転処理・回転イベント5種の購読・`requestPage` / `handleNavAction`・`blinkLane` / `selectedLane`・manifest の `focus` / `profile.prev|next` / `page.prev|next|dial` / `dial.lane` / `dial.autonomy` 宣言を削除。既存4プロファイル（本番 ProfilesV2）が参照するのは agent / refresh / verb / dial.tool のみ（grep で確認）。Page 3 の Tool キーは `dial.tool`（mode: "cycle"）で残す
+
+**wire-deck**: 対象を AI マップのプロファイルに限定（他プロファイルの 0_3 / 1_3 / stripTitles は触らない）。書く前に対象 manifest を `…/UlanziDeck/vibe-deck-backups/<日時>/` へ退避。JSON は一時ファイル→rename
+
+**dial-hotkeys**: 左ダイヤル回転＝ツール切替（Hyper+J/L）。Swift 常駐（LaunchAgent `com.vibe.deck.dialhotkeys`）を `install.sh` がビルド・設置する。docs（README・クイックリファレンス・取扱説明書・各操作ガイド・index.html EN/JA）を「左ダイヤル=ツール切替」に改訂

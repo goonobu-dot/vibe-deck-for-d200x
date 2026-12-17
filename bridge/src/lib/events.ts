@@ -1,4 +1,11 @@
-import type { AgentSnapshot, ToolId } from "../types.js";
+import type { ToolId } from "../types.js";
+
+/** Minimal shape applyEvents needs — satisfied by both RawAgent and AgentSnapshot. */
+export interface EventTarget {
+  id: string;
+  state: string;
+  updatedAt: number;
+}
 
 /**
  * Push-style state events from tool hooks (e.g. Claude Code Notification /
@@ -47,7 +54,7 @@ function matchesSession(agentId: string, sessionId: string): boolean {
 }
 
 /** Mutates agent states where a live hook event outranks inference. */
-export function applyEvents(tool: ToolId, agents: AgentSnapshot[]): void {
+export function applyEvents(tool: ToolId, agents: EventTarget[]): void {
   const list = events.get(tool);
   if (!list?.length) return;
   const now = Date.now();

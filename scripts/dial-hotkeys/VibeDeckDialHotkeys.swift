@@ -23,6 +23,8 @@ func log(_ s: String) {
 func hit(_ direction: String) {
     guard let url = URL(string: "\(bridge)/profile/\(direction)") else { return }
     var req = URLRequest(url: url); req.timeoutInterval = 2
+    req.httpMethod = "POST"
+    req.setValue("1", forHTTPHeaderField: "X-Vibe-Deck")
     URLSession.shared.dataTask(with: req) { data, _, err in
         if let err = err { log("\(direction): bridge error \(err.localizedDescription)"); return }
         let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
@@ -45,7 +47,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
     var hk = EventHotKeyID()
     GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                       nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
-    if let b = bindings.first(where: { $0.0 == hk.id }) { hit(b.2) }
+    if let b = bindings.first(where: { $0.0 == hk.id }) { log("hotkey \(b.2) (id \(hk.id))"); hit(b.2) }
     return noErr
 }, 1, &spec, nil, nil)
 

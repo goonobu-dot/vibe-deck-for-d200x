@@ -26,8 +26,10 @@ def main() -> int:
     direction = (sys.argv[1] if len(sys.argv) > 1 else "next").lower()
     path = "/profile/prev" if direction in ("prev", "previous", "-1") else "/profile/next"
     url = BRIDGE + path
+    # State-changing endpoints are POST-only and need the guard header.
+    request = urllib.request.Request(url, method="POST", headers={"X-Vibe-Deck": "1"})
     try:
-        with urllib.request.urlopen(url, timeout=2) as res:
+        with urllib.request.urlopen(request, timeout=2) as res:
             body = json.loads(res.read().decode("utf-8"))
     except urllib.error.URLError as err:
         log(f"bridge unreachable: {err}")

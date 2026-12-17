@@ -9,6 +9,14 @@
  *   - { type: "keycode",  code: 36, modifiers: ["command"] }
  *   - { type: "keystroke", chars: "a", modifiers: ["shift", "command"] }
  *   - { type: "text", text: "/plan", pressReturn: true }
+ *
+ * Safety design:
+ *   - Frontmost-app check and key delivery happen inside ONE osascript
+ *     (buildGuardedVerbScript), so focus cannot change between the two.
+ *   - Modifier-less single characters are sent as key codes (an active
+ *     Japanese IME would otherwise swallow / garble them).
+ *   - Text is delivered by clipboard paste (⌘V), which bypasses the IME;
+ *     the previous clipboard is saved and restored.
  */
 "use strict";
 
@@ -21,6 +29,13 @@ const TOOL_APP = Object.freeze({
   gemini: "Antigravity",
 });
 
+/** The only app names the plugin may ever activate / address (exact match). */
+const ALLOWED_APPS = Object.freeze(Object.values(TOOL_APP));
+
+function isAllowedApp(name) {
+  return typeof name === "string" && ALLOWED_APPS.includes(name);
+}
+
 // System Events key codes (US ANSI, layout independent).
 const KEY_CODE = Object.freeze({
   RETURN: 36,
@@ -31,6 +46,18 @@ const KEY_CODE = Object.freeze({
   CAPS_LOCK: 57,
   DOWN: 125,
   UP: 126,
+  V: 9,
+});
+
+// ANSI physical key codes for modifier-less single characters (layout
+// independent, IME independent).
+const CHAR_KEY_CODE = Object.freeze({
+  a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12,
+  w: 13, e: 14, r: 15, y: 16, t: 17, o: 31, u: 32, i: 34, p: 35, l: 37,
+  j: 38, k: 40, n: 45, m: 46,
+  "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26,
+  "8": 28, "0": 29,
+  "/": 44, ".": 47,
 });
 
 const MODIFIER_SUFFIX = Object.freeze({
@@ -277,6 +304,55 @@ function isVerbAllowed(verb, tool, agentStates) {
   return evaluateVerbGuard(verb, tool, agentStates).allowed;
 }
 
+/** A status snapshot older than this (or from a future clock) is not trusted. */
+const STATUS_MAX_AGE_MS = 5000;
+/** Only lanes the deck actually paints (slot 1..5) may authorize a keypress. */
+const VISIBLE_SLOTS = 5;
+
+/**
+ * Full-status guard used by the plugin: on top of the per-state rules it
+ * requires bridge === "ok", a fresh updatedAt, and only looks at the
+ * visible lanes (slot 1..5) — a needs_input parked on hidden slot 6-8
+ * must never authorize a keypress.
+ *
+ * @param {string} verb
+ * @param {string} tool
+ * @param {{bridge?: string, updatedAt?: number, agents?: Array}|null|undefined} status
+ * @param {number} [nowMs]
+ */
+function evaluateStatusGuard(verb, tool, status, nowMs = Date.now()) {
+  if (!isValidVerb(verb)) return { allowed: false, reason: `unknown verb "${verb}"` };
+  if (!isValidTool(tool)) return { allowed: false, reason: `unknown tool "${tool}"` };
+  if (allowedStatesFor(verb, tool) === null) {
+    return { allowed: true, reason: "unguarded verb" };
+  }
+  if (!status || typeof status !== "object") {
+    return {
+      allowed: false,
+      reason: `bridge unreachable — guarded verb "${verb}" suppressed`,
+    };
+  }
+  if (status.bridge !== "ok") {
+    return {
+      allowed: false,
+      reason: `bridge status is "${status.bridge}" (not ok) — "${verb}" suppressed`,
+    };
+  }
+  const updatedAt = Number(status.updatedAt);
+  if (!Number.isFinite(updatedAt) || Math.abs(nowMs - updatedAt) > STATUS_MAX_AGE_MS) {
+    return {
+      allowed: false,
+      reason: `status is stale or has no updatedAt — "${verb}" suppressed`,
+    };
+  }
+  const agents = Array.isArray(status.agents) ? status.agents : [];
+  const visible = agents.filter((a) => {
+    const slot = Number(a && a.slot);
+    return Number.isInteger(slot) && slot >= 1 && slot <= VISIBLE_SLOTS;
+  });
+  return evaluateVerbGuard(verb, tool, visible);
+}
+
 /** Escape a JS string for embedding inside an AppleScript double-quoted literal. */
 function escapeAppleScriptString(str) {
   return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -309,6 +385,10 @@ function stepToLines(step) {
     if (typeof step.chars !== "string" || step.chars.length === 0) {
       throw new Error("keystroke requires non-empty chars");
     }
+    const hasMods = Array.isArray(step.modifiers) && step.modifiers.length > 0;
+    if (!hasMods && Object.prototype.hasOwnProperty.call(CHAR_KEY_CODE, step.chars)) {
+      return [`key code ${CHAR_KEY_CODE[step.chars]}`];
+    }
     return [
       `keystroke "${escapeAppleScriptString(step.chars)}"${modifiersClause(step.modifiers)}`,
     ];
@@ -317,9 +397,15 @@ function stepToLines(step) {
     if (typeof step.text !== "string" || step.text.length === 0) {
       throw new Error("text step requires non-empty text");
     }
-    const lines = [`keystroke "${escapeAppleScriptString(step.text)}"`];
+    // Paste instead of typing: ⌘V never goes through the input method.
+    // savedClip is set up / restored by the script wrapper.
+    const lines = [
+      `set the clipboard to "${escapeAppleScriptString(step.text)}"`,
+      "delay 0.05",
+      `key code ${KEY_CODE.V} using command down`,
+    ];
     if (step.pressReturn) {
-      lines.push("delay 0.05", `key code ${KEY_CODE.RETURN}`);
+      lines.push("delay 0.1", `key code ${KEY_CODE.RETURN}`);
     }
     return lines;
   }
@@ -361,14 +447,87 @@ function getVerbSpec(verb, tool) {
   return VERB_TABLE[verb][tool] || null;
 }
 
+/** true when the step (or any nested step) pastes text through the clipboard. */
+function usesClipboard(step) {
+  if (!step) return false;
+  if (step.type === "text") return true;
+  if (step.type === "sequence") return step.items.some((i) => usesClipboard(i.step));
+  return false;
+}
+
 /**
  * Build the full osascript source that sends the key(s) for verb×tool.
  * Returns null for unknown verb/tool (caller logs and aborts).
+ * Unguarded: no frontmost check (kept for tests / documentation).
  */
 function buildVerbScript(verb, tool) {
   const spec = getVerbSpec(verb, tool);
   if (!spec) return null;
-  return buildSystemEventsScript(stepToLines(spec));
+  const lines = stepToLines(spec);
+  if (!usesClipboard(spec)) return buildSystemEventsScript(lines);
+  return buildSystemEventsScript([
+    "set savedClip to missing value",
+    "try",
+    "  set savedClip to (the clipboard as record)",
+    "end try",
+    ...lines,
+    "delay 0.15",
+    "if savedClip is not missing value then set the clipboard to savedClip",
+  ]);
+}
+
+/**
+ * The ONLY script the plugin uses to send accept/reject/etc: the frontmost
+ * process name is verified inside the same osascript that delivers the keys
+ * (and again before every key step), so the focus cannot move to another
+ * app in between. Result on stdout: "SENT" or "MISMATCH:<frontmost name>".
+ * The clipboard (if used) is restored on every exit path.
+ */
+function buildGuardedVerbScript(verb, tool) {
+  const spec = getVerbSpec(verb, tool);
+  const app = appForTool(tool);
+  if (!spec || !app) return null;
+  const clip = usesClipboard(spec);
+  const restore = clip
+    ? ["if savedClip is not missing value then set the clipboard to savedClip"]
+    : [];
+  const check = [
+    "set fm to name of first application process whose frontmost is true",
+    `if fm is not "${app}" then`,
+    ...restore.map((l) => `  ${l}`),
+    '  return "MISMATCH:" & fm',
+    "end if",
+  ];
+  const body = [];
+  for (const line of stepToLines(spec)) {
+    if (/^(key code|keystroke)/.test(line)) body.push(...check);
+    body.push(line);
+  }
+  const head = clip
+    ? [
+        "set savedClip to missing value",
+        "try",
+        "  set savedClip to (the clipboard as record)",
+        "end try",
+      ]
+    : [];
+  const tail = clip ? ["delay 0.15", ...restore] : [];
+  return buildSystemEventsScript([
+    ...head,
+    ...body,
+    ...tail,
+    'return "SENT"',
+  ]);
+}
+
+/** Parse the stdout of a guarded script. */
+function parseGuardedResult(out) {
+  const text = String(out == null ? "" : out).trim();
+  if (text === "SENT") return { sent: true, frontmost: null };
+  if (text.startsWith("MISMATCH:")) {
+    return { sent: false, frontmost: text.slice("MISMATCH:".length) };
+  }
+  return { sent: false, frontmost: null, error: `unexpected result: ${text.slice(0, 80)}` };
 }
 
 /** osascript source returning the frontmost application process name. */
@@ -390,6 +549,8 @@ module.exports = {
   UNSUPPORTED_VERBS,
   VERB_TABLE,
   KEY_CODE,
+  ALLOWED_APPS,
+  isAllowedApp,
   appForTool,
   isValidTool,
   isValidVerb,
@@ -401,6 +562,12 @@ module.exports = {
   getVerbSpec,
   isVerbSupported,
   buildVerbScript,
+  buildGuardedVerbScript,
+  parseGuardedResult,
+  evaluateStatusGuard,
+  STATUS_MAX_AGE_MS,
+  VISIBLE_SLOTS,
+  CHAR_KEY_CODE,
   buildSystemEventsScript,
   buildFrontmostScript,
   buildNotificationScript,

@@ -83,8 +83,15 @@ function readJson(p) {
   return JSON.parse(readFileSync(p, "utf8"));
 }
 
+/** Atomic: temp file + rename, so Studio never reads a half-written manifest. */
+function writeFileAtomic(p, data) {
+  const tmp = `${p}.vibe-tmp-${process.pid}`;
+  writeFileSync(tmp, data);
+  renameSync(tmp, p);
+}
+
 function writeJson(p, obj) {
-  writeFileSync(p, JSON.stringify(obj, null, 2) + "\n");
+  writeFileAtomic(p, JSON.stringify(obj, null, 2) + "\n");
 }
 
 /** Copy the themed icon into the page Images dir; empty icon when missing. */
@@ -239,6 +246,51 @@ function stripTitles(page) {
   }
 }
 
+/** Profile names this script is allowed to touch (the AI map + the legacy name it renames). */
+const TOUCHABLE_NAMES = new Set([...Object.keys(AI), "Vibe · Claude"]);
+
+/**
+ * Before anything is written: copy every manifest of every profile this
+ * script may modify (root + all pages) and setting.json to
+ *   <UlanziDeck>/vibe-deck-backups/<timestamp>/…
+ * Returns the backup directory (or null when there was nothing to save).
+ */
+function backupTargets() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const dest = join(ULANZI, "vibe-deck-backups", stamp);
+  let copied = 0;
+  const save = (file, rel) => {
+    if (!existsSync(file)) return;
+    const to = join(dest, rel);
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(file, to);
+    copied += 1;
+  };
+  for (const dir of readdirSync(PROFILES)) {
+    if (!dir.endsWith(".ulanziProfile")) continue;
+    const rootPath = join(PROFILES, dir, "manifest.json");
+    if (!existsSync(rootPath)) continue;
+    let root;
+    try {
+      root = readJson(rootPath);
+    } catch {
+      continue;
+    }
+    if (!TOUCHABLE_NAMES.has(root?.Name)) continue;
+    save(rootPath, join("ProfilesV2", dir, "manifest.json"));
+    for (const pid of root.Pages?.Pages || []) {
+      save(
+        join(PROFILES, dir, "Profiles", pid, "manifest.json"),
+        join("ProfilesV2", dir, "Profiles", pid, "manifest.json"),
+      );
+    }
+  }
+  save(SETTING_PATH, join("config", "setting.json"));
+  if (!copied) return null;
+  console.log(`backup (${copied} files) -> ${dest}`);
+  return dest;
+}
+
 function listProfiles() {
   const out = [];
   for (const dir of readdirSync(PROFILES)) {
@@ -308,6 +360,8 @@ function main() {
     process.exit(1);
   }
 
+  backupTargets();
+
   mkdirSync(dirname(PLUGIN_DST), { recursive: true });
   cpSync(PLUGIN_SRC, PLUGIN_DST, { recursive: true });
   console.log("plugin ->", PLUGIN_DST);
@@ -338,8 +392,10 @@ function main() {
     const rootPath = join(dir, "manifest.json");
     const root = readJson(rootPath);
     const ai = AI[me.name];
+    // Never touch profiles that are not in the AI map (other people's layouts).
+    if (!ai) continue;
 
-    if (ai) {
+    {
       ensurePageCount(root, dir);
       writeJson(rootPath, root);
       const pageIds = root.Pages?.Pages || [];
@@ -362,14 +418,14 @@ function main() {
       wired.add(me.name);
     }
 
-    // All profiles: bottom hardware back to stock; AI profiles also get dials.
+    // AI profiles only: bottom hardware back to stock, plus the dials.
     for (const pid of root.Pages?.Pages || []) {
       const pageDir = join(dir, "Profiles", pid);
       const pagePath = join(pageDir, "manifest.json");
       if (!existsSync(pagePath)) continue;
       const page = readJson(pagePath);
       restoreStandardBottomControls(page, pageDir);
-      if (ai) wireDials(page, ai.tool);
+      wireDials(page, ai.tool);
       stripTitles(page);
       writeJson(pagePath, page);
     }
@@ -386,7 +442,7 @@ function main() {
     const setting = readJson(SETTING_PATH);
     if (setting.CurrentProfile === "Vibe · Claude") {
       setting.CurrentProfile = "Vibe · Claude Code";
-      writeFileSync(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
+      writeFileAtomic(SETTING_PATH, JSON.stringify(setting, null, "\t") + "\n");
     }
   }
 
