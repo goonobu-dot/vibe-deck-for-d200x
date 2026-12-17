@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Wire the three AI profiles (Claude Code / Codex / Cursor) with the unified
+ * Wire the four AI profiles (Claude Code / Codex / Cursor / Gemini) with the unified
  * Vibe Deck OS layout defined in scripts/layout-spec.mjs (source: plan.md).
  *
  * Same key = same meaning on every tool; the only tool-specific parts are the
@@ -21,6 +21,7 @@ import {
   readdirSync,
   writeFileSync,
   copyFileSync,
+  renameSync,
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
@@ -69,6 +70,13 @@ const AI = {
   Codex_D200X: { tool: "codex", theme: "codex" },
   "Vibe · Cursor": { tool: "cursor", theme: "cursor" },
   "Vibe · Claude Code": { tool: "claude", theme: "claude" },
+  // No stock Gemini profile ships with Studio: cloned from a proven profile
+  // (fresh UUIDs) the first time, then wired like the others.
+  "Vibe · Gemini": {
+    tool: "gemini",
+    theme: "gemini",
+    cloneFrom: "Vibe · Claude Code",
+  },
 };
 
 function readJson(p) {
@@ -249,6 +257,48 @@ function listProfiles() {
   return out;
 }
 
+/**
+ * Create AI profiles that do not exist yet by duplicating a working one
+ * (AI[name].cloneFrom): new profile UUID (folder name), new page UUIDs
+ * (folders + manifest), new Name. Idempotent — an existing profile of that
+ * name is never touched, so a second run creates nothing.
+ */
+function ensureClonedProfiles() {
+  for (const [name, ai] of Object.entries(AI)) {
+    if (!ai.cloneFrom) continue;
+    const have = listProfiles();
+    if (have.some((p) => p.name === name)) continue;
+    const src = have.find((p) => p.name === ai.cloneFrom);
+    if (!src) {
+      console.warn(
+        `warn: cannot create "${name}": source profile "${ai.cloneFrom}" not found`,
+      );
+      continue;
+    }
+    const uuid = randomUUID();
+    const dst = join(PROFILES, `${uuid}.ulanziProfile`);
+    cpSync(src.dir, dst, { recursive: true });
+    const rootPath = join(dst, "manifest.json");
+    const root = readJson(rootPath);
+    const map = new Map();
+    const freshPages = (root.Pages?.Pages || []).map((old) => {
+      const id = randomUUID();
+      map.set(old, id);
+      const oldDir = join(dst, "Profiles", old);
+      if (existsSync(oldDir)) renameSync(oldDir, join(dst, "Profiles", id));
+      return id;
+    });
+    root.Name = name;
+    root.Pages = {
+      ...root.Pages,
+      Pages: freshPages,
+      Current: map.get(root.Pages?.Current) || freshPages[0],
+    };
+    writeJson(rootPath, root);
+    console.log(`created profile "${name}" from "${ai.cloneFrom}" -> ${uuid}`);
+  }
+}
+
 function main() {
   if (!existsSync(PROFILES)) {
     console.error(
@@ -279,6 +329,8 @@ function main() {
       console.log("renamed ->", root.Name);
     }
   }
+
+  ensureClonedProfiles();
 
   const wired = new Set();
   for (const me of listProfiles()) {

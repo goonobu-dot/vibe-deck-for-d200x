@@ -4,7 +4,7 @@
  *
  * Shared between wire-deck.mjs (installs into ProfilesV2) and
  * build-presets.mjs (repo-bundled presets). The layout is IDENTICAL for the
- * three tools; the only tool-specific parts are:
+ * four tools (Claude Code / Codex / Cursor / Gemini); the only tool-specific parts are:
  *   - Page 3 bottom row (toolKeys zone)
  *   - ActionParam.tool on every vibe plugin action
  *
@@ -33,6 +33,7 @@ export const PROFILE_RING = Object.freeze([
   "Vibe · Claude Code",
   "Codex_D200X",
   "Vibe · Cursor",
+  "Vibe · Gemini",
 ]);
 
 export const TOOLS = Object.freeze({
@@ -51,6 +52,11 @@ export const TOOLS = Object.freeze({
     theme: "cursor",
     profile: "Vibe · Cursor",
   },
+  gemini: {
+    app: "/Applications/Antigravity.app",
+    theme: "gemini",
+    profile: "Vibe · Gemini",
+  },
 });
 
 /** Agent lane — top row y=0 on EVERY page, slots 1..5. */
@@ -61,6 +67,7 @@ export const HELP_HOTKEYS = Object.freeze({
   cursor: "⇧  ⌘  P",
   codex: "⇧  ⌘  /",
   claude: "⌘  /",
+  gemini: "⌘  ⌥  /", // openShortcutsOverlay (darwin)
 });
 
 /** Tool-specific Model-menu hotkey (Page 3 / 4_1 — common position). */
@@ -68,6 +75,7 @@ export const MODEL_HOTKEYS = Object.freeze({
   cursor: "⌘  /",
   codex: "⇧  ⌘  P",
   claude: "⇧  ⌘  I",
+  gemini: "⌘  /", // toggleModelSelector
 });
 
 /**
@@ -183,6 +191,12 @@ export const PAGES = Object.freeze([
         "1_2": { type: "hotkey", icon: "sidechat", name: "SideChat", hotkey: "⌘  ;" },
         "2_2": { type: "verb", verb: "cycle_effort", icon: "effort", name: "Effort" },
       },
+      // Antigravity — shortcuts from the hub UI's default keybinding table.
+      gemini: {
+        "0_2": { type: "hotkey", icon: "palette", name: "Palette", hotkey: "⇧  ⌘  P" },
+        "1_2": { type: "hotkey", icon: "project", name: "Project", hotkey: "⌘  ;" },
+        "2_2": { type: "hotkey", icon: "aux", name: "Aux", hotkey: "⇧  ⌘  B" },
+      },
     },
   },
   {
@@ -237,6 +251,11 @@ export const PAGES = Object.freeze([
         "1_2": { type: "hotkey", icon: "session", name: "Session", hotkey: "⌃  Tab" },
         "2_2": { type: "hotkey", icon: "pickel", name: "PickEl", hotkey: "⇧  ⌘  S" },
       },
+      gemini: {
+        "0_2": { type: "hotkey", icon: "chats", name: "Chats", hotkey: "⌘  K" },
+        "1_2": { type: "hotkey", icon: "prevturn", name: "PrevTurn", hotkey: "⌘  ⌥  [" },
+        "2_2": { type: "hotkey", icon: "nextturn", name: "NextTurn", hotkey: "⌘  ⌥  ]" },
+      },
     },
   },
 ]);
@@ -263,6 +282,7 @@ export const ENCODERS = Object.freeze({
       claude: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  E" },
       codex: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⇧  ⌘  P" },
       cursor: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⌘  /" },
+      gemini: { rotL: TOOL_PREV, rotR: TOOL_NEXT, press: "⌘  /" },
     },
   },
   "3_3": {
@@ -271,6 +291,8 @@ export const ENCODERS = Object.freeze({
       claude: { rotL: "⌃  ⇧  Tab", rotR: "⌃  Tab", press: "⇧  ⌘  M" },
       codex: { rotL: "⌘  [", rotR: "⌘  ]", press: "⌘  G" },
       cursor: { rotL: "⌘  [", rotR: "⌘  ]", press: "⌘  ." },
+      // conversation.selectPrevious / selectNext; press = conversation picker
+      gemini: { rotL: "⌥  ↑", rotR: "⌥  ↓", press: "⌘  K" },
     },
   },
   // Menu jog dial. Studio allows exactly ONE hotkey per knob gesture, so a
@@ -283,6 +305,7 @@ export const ENCODERS = Object.freeze({
       claude: { rotL: "↑", rotR: "↓", press: "Return" },
       codex: { rotL: "↑", rotR: "↓", press: "Return" },
       cursor: { rotL: "↑", rotR: "↓", press: "Return" },
+      gemini: { rotL: "↑", rotR: "↓", press: "Return" },
     },
   },
 });

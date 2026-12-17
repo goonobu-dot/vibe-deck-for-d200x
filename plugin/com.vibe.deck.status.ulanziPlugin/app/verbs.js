@@ -12,12 +12,13 @@
  */
 "use strict";
 
-const TOOLS = Object.freeze(["claude", "codex", "cursor"]);
+const TOOLS = Object.freeze(["claude", "codex", "cursor", "gemini"]);
 
 const TOOL_APP = Object.freeze({
   claude: "Claude",
   codex: "ChatGPT",
   cursor: "Cursor",
+  gemini: "Antigravity",
 });
 
 // System Events key codes (US ANSI, layout independent).
@@ -61,58 +62,79 @@ function seq(...items) {
 
 /**
  * verb × tool → key step. Source of truth: plan.md「翻訳テーブル」.
- * Every verb must define all three tools (verified by tests).
+ * Every verb lists every tool; `null` = the tool has no such shortcut
+ * (UNSUPPORTED_VERBS) and the plugin sends nothing (verified by tests).
  */
 const VERB_TABLE = Object.freeze({
   accept: {
     claude: keycode(KEY_CODE.RETURN),
     codex: keystroke("a"),
     cursor: keycode(KEY_CODE.RETURN),
+
+    gemini: keycode(KEY_CODE.RETURN, ["option"]), // acceptAgentStep ⌥↩
   },
   reject: {
     claude: keycode(KEY_CODE.ESC),
     codex: keystroke("d"),
     cursor: keycode(KEY_CODE.DELETE, ["command"]),
+
+    gemini: keycode(KEY_CODE.DELETE, ["option", "shift"]), // rejectAgentStep ⌥⇧⌫
   },
   stop: {
     claude: keycode(KEY_CODE.ESC),
     codex: keycode(KEY_CODE.ESC),
     cursor: keycode(KEY_CODE.DELETE, ["command", "shift"]),
+
+    gemini: keystroke("c", ["control"]), // cancelInvocation (macOS) ⌃C
   },
   diff: {
     claude: keystroke("d", ["shift", "command"]),
     codex: keystroke("b", ["command", "option"]),
     cursor: keystroke("e", ["command"]),
+
+    gemini: null, // Antigravity has no diff shortcut (ui keybinding table) — unsupported
   },
   new: {
     claude: keystroke("n", ["command"]),
     codex: keystroke("n", ["command"]),
     cursor: keystroke("n", ["command"]),
+
+    gemini: keystroke("n", ["command"]), // openNewConversation ⌘N
   },
   voice: {
     claude: keycode(KEY_CODE.CAPS_LOCK), // ⇪ — 環境依存で不安定（既知・plan.md）
     codex: keystroke("d", ["control", "shift"]),
     cursor: keycode(KEY_CODE.SPACE, ["command", "shift"]),
+
+    gemini: keystroke("m", ["control"]), // toggleVoiceRecording ⌃M
   },
   terminal: {
     claude: keycode(KEY_CODE.BACKTICK, ["control"]),
     codex: keycode(KEY_CODE.BACKTICK, ["control"]),
     cursor: keycode(KEY_CODE.BACKTICK, ["control"]),
+
+    gemini: keycode(KEY_CODE.BACKTICK, ["control"]), // toggleBottomPane ⌃` (also ⌘J)
   },
   mode: {
     claude: keystroke("m", ["shift", "command"]),
     codex: text("/permissions"),
     cursor: keystroke(".", ["command"]),
+
+    gemini: null, // no mode shortcut (Planning/Fast is a menu) — unsupported
   },
   autonomy_fast: {
     claude: keystroke("e", ["shift", "command"]),
     codex: text("/fast"),
     cursor: keystroke("/", ["command"]),
+
+    gemini: null, // no autonomy shortcut — unsupported
   },
   autonomy_deep: {
     claude: keystroke("e", ["shift", "command"]),
     codex: text("/plan"),
     cursor: keystroke("/", ["command"]),
+
+    gemini: null, // no autonomy shortcut — unsupported
   },
   // Press-to-cycle: open the picker, step to the next entry, confirm.
   // Dials cannot run macros (Studio limits knobs to single hotkeys), so
@@ -130,6 +152,9 @@ const VERB_TABLE = Object.freeze({
       { step: keycode(KEY_CODE.DOWN), delayAfter: 0.12 },
       { step: keycode(KEY_CODE.RETURN) },
     ),
+
+    // toggleModelSelector ⌘/ — opens the picker; the right dial (↑/↓/Return) picks.
+    gemini: keystroke("/", ["command"]),
   },
   cycle_effort: {
     claude: seq(
@@ -139,10 +164,22 @@ const VERB_TABLE = Object.freeze({
     ),
     codex: keystroke("p", ["shift", "command"]),
     cursor: keystroke("/", ["command"]),
+
+    gemini: null, // no effort control — unsupported
   },
 });
 
 const VERBS = Object.freeze(Object.keys(VERB_TABLE));
+
+/** verb × tool pairs that are deliberately unsupported (no shortcut exists). */
+const UNSUPPORTED_VERBS = Object.freeze(
+  VERBS.flatMap((verb) =>
+    TOOLS.filter((tool) => VERB_TABLE[verb][tool] === null).map((tool) => ({
+      verb,
+      tool,
+    })),
+  ),
+);
 
 /**
  * Guard rules (plan.md「状態ガード」):
@@ -184,7 +221,12 @@ function normalizeStates(agentStates) {
 
 function allowedStatesFor(verb, tool) {
   if (verb === "accept" || verb === "reject") {
-    return tool === "cursor" ? ["needs_input", "done"] : ["needs_input"];
+    if (tool === "cursor") return ["needs_input", "done"];
+    // Antigravity does not log its approval prompt reliably, so a running
+    // turn may be the one waiting — allow thinking too (⌥↩/⌥⇧⌫ are no-ops
+    // when nothing is pending).
+    if (tool === "gemini") return ["needs_input", "thinking"];
+    return ["needs_input"];
   }
   if (verb === "stop") {
     return ["thinking", "needs_input"];
@@ -308,6 +350,11 @@ function buildSystemEventsScript(lines) {
   ].join("\n");
 }
 
+/** true when verb×tool has a real key mapping (false for unsupported / unknown). */
+function isVerbSupported(verb, tool) {
+  return getVerbSpec(verb, tool) !== null;
+}
+
 /** Look up the key step for verb×tool. Returns null when undefined. */
 function getVerbSpec(verb, tool) {
   if (!isValidVerb(verb) || !isValidTool(tool)) return null;
@@ -340,6 +387,7 @@ module.exports = {
   TOOLS,
   VERBS,
   GUARDED_VERBS,
+  UNSUPPORTED_VERBS,
   VERB_TABLE,
   KEY_CODE,
   appForTool,
@@ -351,6 +399,7 @@ module.exports = {
   isVerbAllowed,
   escapeAppleScriptString,
   getVerbSpec,
+  isVerbSupported,
   buildVerbScript,
   buildSystemEventsScript,
   buildFrontmostScript,

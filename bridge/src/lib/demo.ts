@@ -14,6 +14,7 @@ const APP: Record<ToolId, string> = {
   claude: "Claude",
   codex: "ChatGPT",
   cursor: "Cursor",
+  gemini: "Antigravity",
 };
 
 export function demoAgents(tool: ToolId, now = Date.now()): AdapterResult {

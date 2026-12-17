@@ -9,7 +9,17 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const verbs = require("../app/verbs.js");
 
-const ALL_TOOLS = ["claude", "codex", "cursor"];
+const ALL_TOOLS = ["claude", "codex", "cursor", "gemini"];
+// Antigravity has no shortcut for these (see verbs.js) — deliberately null.
+const GEMINI_UNSUPPORTED = [
+  "diff",
+  "mode",
+  "autonomy_fast",
+  "autonomy_deep",
+  "cycle_effort",
+];
+const isUnsupported = (verb, tool) =>
+  tool === "gemini" && GEMINI_UNSUPPORTED.includes(verb);
 const ALL_VERBS = [
   "accept",
   "reject",
@@ -34,11 +44,17 @@ describe("translation table coverage", () => {
     assert.deepEqual([...verbs.VERBS].sort(), [...ALL_VERBS].sort());
   });
 
-  test("every verb defines every tool", () => {
+  test("every verb defines every tool (or is declared unsupported)", () => {
     for (const verb of ALL_VERBS) {
       for (const tool of ALL_TOOLS) {
         const spec = verbs.getVerbSpec(verb, tool);
+        if (isUnsupported(verb, tool)) {
+          assert.equal(spec, null, `${verb}×${tool} must stay unsupported`);
+          assert.equal(verbs.isVerbSupported(verb, tool), false);
+          continue;
+        }
         assert.ok(spec, `missing spec for ${verb}×${tool}`);
+        assert.equal(verbs.isVerbSupported(verb, tool), true);
         assert.ok(
           ["keycode", "keystroke", "text", "sequence"].includes(spec.type),
           `bad spec type for ${verb}×${tool}: ${spec.type}`,
@@ -51,6 +67,10 @@ describe("translation table coverage", () => {
     for (const verb of ALL_VERBS) {
       for (const tool of ALL_TOOLS) {
         const script = verbs.buildVerbScript(verb, tool);
+        if (isUnsupported(verb, tool)) {
+          assert.equal(script, null, `${verb}×${tool}`);
+          continue;
+        }
         assert.equal(typeof script, "string", `${verb}×${tool}`);
         assert.match(script, /^tell application "System Events"/);
         assert.match(script, /end tell$/);
@@ -157,6 +177,28 @@ describe("translation table exact mappings (plan.md)", () => {
     ]);
   });
 
+  test("gemini (Antigravity): keys from the app's own keybinding table", () => {
+    expectContains("accept", "gemini", ["key code 36 using option down"]);
+    expectContains("reject", "gemini", [
+      "key code 51 using {option down, shift down}",
+    ]);
+    expectContains("stop", "gemini", ['keystroke "c" using control down']);
+    expectContains("new", "gemini", ['keystroke "n" using command down']);
+    expectContains("voice", "gemini", ['keystroke "m" using control down']);
+    expectContains("terminal", "gemini", ["key code 50 using control down"]);
+    // model picker: ONLY open it (⌘/); the right dial navigates + commits.
+    expectContains("cycle_model", "gemini", ['keystroke "/" using command down']);
+    assert.ok(!verbs.buildVerbScript("cycle_model", "gemini").includes("key code 125"));
+  });
+
+  test("gemini unsupported verbs are exactly the declared list", () => {
+    const got = verbs.UNSUPPORTED_VERBS.map((u) => `${u.verb}×${u.tool}`).sort();
+    assert.deepEqual(
+      got,
+      GEMINI_UNSUPPORTED.map((v) => `${v}×gemini`).sort(),
+    );
+  });
+
   test("text verbs press Return AFTER typing the text", () => {
     const script = verbs.buildVerbScript("mode", "codex");
     const typeIdx = script.indexOf('keystroke "/permissions"');
@@ -180,6 +222,14 @@ describe("isVerbAllowed — accept/reject", () => {
         assert.equal(verbs.isVerbAllowed(verb, tool, ["error"]), false);
         assert.equal(verbs.isVerbAllowed(verb, tool, ["empty"]), false);
       }
+    });
+
+    test(`${verb}: gemini allows needs_input and thinking (approval is not logged reliably)`, () => {
+      assert.equal(verbs.isVerbAllowed(verb, "gemini", ["needs_input"]), true);
+      assert.equal(verbs.isVerbAllowed(verb, "gemini", ["thinking"]), true);
+      assert.equal(verbs.isVerbAllowed(verb, "gemini", ["done"]), false);
+      assert.equal(verbs.isVerbAllowed(verb, "gemini", ["idle"]), false);
+      assert.equal(verbs.isVerbAllowed(verb, "gemini", ["error"]), false);
     });
 
     test(`${verb}: cursor additionally allows done`, () => {
@@ -293,6 +343,7 @@ describe("script builders", () => {
     assert.equal(verbs.appForTool("claude"), "Claude");
     assert.equal(verbs.appForTool("codex"), "ChatGPT");
     assert.equal(verbs.appForTool("cursor"), "Cursor");
+    assert.equal(verbs.appForTool("gemini"), "Antigravity");
     assert.equal(verbs.appForTool("emacs"), null);
     assert.equal(verbs.appForTool(undefined), null);
   });

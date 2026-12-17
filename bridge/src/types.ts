@@ -6,7 +6,7 @@ export type AgentState =
   | "error"
   | "empty";
 
-export type ToolId = "claude" | "codex" | "cursor";
+export type ToolId = "claude" | "codex" | "cursor" | "gemini";
 
 export type BridgeHealth = "ok" | "degraded" | "offline";
 

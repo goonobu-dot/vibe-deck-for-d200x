@@ -257,6 +257,7 @@ function toolFromProfileName(name) {
   if (n.includes("claude")) return "claude";
   if (n.includes("codex")) return "codex";
   if (n.includes("cursor")) return "cursor";
+  if (n.includes("gemini")) return "gemini";
   return null;
 }
 
@@ -494,7 +495,7 @@ function remember(msg) {
   }
   keys.set(String(actionid), {
     slot: Math.min(8, Math.max(1, slot || 1)),
-    tool: ["claude", "codex", "cursor"].includes(tool) ? tool : "cursor",
+    tool: verbs.isValidTool(tool) ? tool : "cursor",
     key,
     actionid,
     uuid,
@@ -1082,6 +1083,7 @@ function toolFromContext(param) {
   if (profile.includes("claude")) return "claude";
   if (profile.includes("codex")) return "codex";
   if (profile.includes("cursor")) return "cursor";
+  if (profile.includes("gemini")) return "gemini";
   return null;
 }
 
@@ -1135,6 +1137,13 @@ async function handleVerbAction(verbName, tool, actionid) {
   }
   if (!tool) {
     log("verb: tool could not be determined, ignoring", verbName);
+    return;
+  }
+  if (!verbs.isVerbSupported(verbName, tool)) {
+    // No shortcut exists in that app (e.g. Antigravity Diff/Mode): send
+    // nothing and do not even steal focus.
+    log("verb: unsupported for tool, ignoring", verbName, tool);
+    playGuardSound();
     return;
   }
   if (verbInFlight) {
@@ -1393,8 +1402,7 @@ function handleAgentPress(msg, param) {
     return;
   }
   // フォールバック: 従来のツール→アプリ前面化。
-  const app =
-    laneTool === "claude" ? "Claude" : laneTool === "codex" ? "ChatGPT" : "Cursor";
+  const app = verbs.appForTool(laneTool) || "Cursor";
   activateApp(app);
   log("agent press: activate fallback", `slot=${slot}`, app);
 }

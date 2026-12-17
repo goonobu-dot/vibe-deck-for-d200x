@@ -109,5 +109,11 @@ function buildPreset(tool) {
 }
 
 mkdirSync(OUT_ROOT, { recursive: true });
-for (const tool of Object.keys(TOOLS)) buildPreset(tool);
+// Optional tool filter: `node scripts/build-presets.mjs gemini` rebuilds only
+// that preset (existing presets keep their UUIDs).
+const only = process.argv.slice(2);
+for (const tool of Object.keys(TOOLS)) {
+  if (only.length && !only.includes(tool)) continue;
+  buildPreset(tool);
+}
 console.log("done");

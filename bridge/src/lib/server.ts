@@ -14,7 +14,7 @@ import {
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { applyEvents, recordEvent } from "./events.js";
 
-const TOOLS = new Set<ToolId>(["claude", "codex", "cursor"]);
+const TOOLS = new Set<ToolId>(["claude", "codex", "cursor", "gemini"]);
 const STATUS_TTL_MS = 300;
 /** A wedged collector must not wedge the whole HTTP server (seen after
  * multi-day uptime across sleep/wake): cap each collect and fall back. */
@@ -227,7 +227,7 @@ export function startServer(port: number): ReturnType<typeof createServer> {
           name: "vibe-deck-bridge",
           endpoints: [
             "/health",
-            "/status?tool=codex|claude|cursor",
+            "/status?tool=codex|claude|cursor|gemini",
             "/profile/next",
             "/profile/prev",
             "/profile/pending",

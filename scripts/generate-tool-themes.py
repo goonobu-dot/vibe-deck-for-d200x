@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-tool command-key icon themes for Codex / Cursor / Claude Code."""
+"""Per-tool command-key icon themes for Codex / Cursor / Claude Code / Gemini."""
 
 from __future__ import annotations
 
@@ -37,6 +37,15 @@ TOOL_THEMES = {
         "accent": (251, 146, 60),
         "soft": (120, 53, 15),
         "motif": "spark",
+    },
+    # Antigravity / Gemini: deep indigo ground + violet-magenta four-point
+    # sparkle — clearly apart from Cursor's navy+blue and Claude's orange.
+    "gemini": {
+        "bg": (20, 12, 48),
+        "fg": (250, 245, 255),
+        "accent": (192, 132, 252),
+        "soft": (88, 28, 135),
+        "motif": "sparkle",
     },
 }
 
@@ -95,6 +104,13 @@ COMMANDS = [
     ("hunknext", "NextDiff", "down"),
     ("hunkprev", "PrevDiff", "up"),
     ("queue", "Queue", "queue"),
+    # Gemini (Antigravity) tool zone
+    ("palette", "Palette", "search"),
+    ("project", "Project", "folder"),
+    ("aux", "Aux", "sidechat"),
+    ("chats", "Chats", "tabs"),
+    ("prevturn", "PrevTurn", "up"),
+    ("nextturn", "NextTurn", "down"),
 ]
 
 
@@ -118,6 +134,22 @@ def rounded(color):
     return Image.alpha_composite(img, gloss)
 
 
+def sparkle_points(cx, cy, r, inner):
+    """Four-point star with pinched waist, as a dense polygon (concave curve)."""
+    import math
+
+    pts = []
+    steps = 24
+    for i in range(steps * 4):
+        t = (i / steps) * (math.pi / 2)  # 0..2pi over four quarter turns
+        # superellipse-ish: astroid |x|^(2/3)+|y|^(2/3)=1 gives concave sides
+        c, sn = math.cos(t), math.sin(t)
+        x = math.copysign(abs(c) ** 3, c)
+        y = math.copysign(abs(sn) ** 3, sn)
+        pts.append((cx + x * r, cy + y * r))
+    return pts
+
+
 def draw_motif(draw, motif, accent, soft, fg):
     if motif == "chat":
         draw.rounded_rectangle((34, 28, 110, 78), radius=16, fill=soft, outline=accent, width=3)
@@ -130,6 +162,11 @@ def draw_motif(draw, motif, accent, soft, fg):
         draw.line((52, 48, 92, 48), fill=soft, width=3)
         draw.line((52, 62, 80, 62), fill=soft, width=3)
         draw.polygon([(70, 70), (88, 88), (70, 88)], fill=accent)
+    elif motif == "sparkle":
+        # Gemini-style four-point star (concave sides) + a small companion.
+        draw.polygon(sparkle_points(72, 56, 40, 7), fill=soft, outline=accent)
+        draw.polygon(sparkle_points(104, 30, 14, 3), fill=accent)
+        draw.polygon(sparkle_points(40, 92, 10, 2), fill=accent)
     else:  # spark
         draw.ellipse((48, 36, 96, 84), outline=accent, width=4)
         draw.line((72, 28, 72, 40), fill=accent, width=4)
@@ -339,6 +376,15 @@ def draw_glyph(draw, kind, fg, accent, soft=(100, 100, 100)):
         draw.rounded_rectangle((40, 48, 104, 60), radius=5, fill=soft)
         draw.rounded_rectangle((40, 66, 104, 78), radius=5, fill=soft)
         draw.polygon([(60, 84), (84, 84), (72, 100)], fill=fg)
+    elif kind == "search":
+        # magnifier (command palette)
+        draw.ellipse((40, 30, 88, 78), outline=fg, width=7)
+        draw.line([(80, 72), (106, 98)], fill=accent, width=9)
+    elif kind == "folder":
+        # project folder
+        draw.rounded_rectangle((38, 40, 106, 90), radius=8, outline=accent, width=4)
+        draw.polygon([(38, 48), (38, 34), (62, 34), (70, 44), (106, 44), (106, 48)], fill=accent)
+        draw.line([(50, 64), (94, 64)], fill=fg, width=4)
     elif kind == "focus":
         draw.ellipse((44, 34, 100, 90), outline=accent, width=5)
         draw.line([(72, 28), (72, 44)], fill=fg, width=5)
@@ -393,7 +439,7 @@ def main() -> None:
             img.save(path)
             print("wrote", path)
         badge = render_profile_badge(
-            tool, {"codex": "Codex", "cursor": "Cursor", "claude": "Claude"}[tool]
+            tool, {"codex": "Codex", "cursor": "Cursor", "claude": "Claude", "gemini": "Gemini"}[tool]
         )
         badge.save(d / "badge.png")
         print("wrote", d / "badge.png")

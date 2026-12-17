@@ -23,6 +23,7 @@ export const DASHBOARD_HTML = `<!doctype html>
   .tool[data-t=claude]{border-left-color:#a78bfa}
   .tool[data-t=codex]{border-left-color:#2dd4bf}
   .tool[data-t=cursor]{border-left-color:#4c8dff}
+  .tool[data-t=gemini]{border-left-color:#c084fc}
   .tname{font-size:13px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;margin-bottom:10px}
   .lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
   .lane{background:var(--tile);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:86px;
@@ -53,7 +54,7 @@ export const DASHBOARD_HTML = `<!doctype html>
 <h1><span class="dot" id="health"></span>VIBE DECK — LIVE</h1>
 <div id="board"></div>
 <script>
-const TOOLS = ["claude", "codex", "cursor"];
+const TOOLS = ["claude", "codex", "cursor", "gemini"];
 const LABEL = { idle:"Idle", thinking:"Thinking", done:"Done", needs_input:"Approve?", error:"Error", empty:"Ready" };
 const prev = {};
 function laneHtml(tool, a){
