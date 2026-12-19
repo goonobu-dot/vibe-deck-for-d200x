@@ -25,24 +25,26 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 ### 全ページ共通・上段 y=0 — エージェントレーン
 
-`0_0`〜`4_0`: `com.vibe.deck.status.agent` slot=1..5, tool=<bridge が保持する選択中のツール>（切替時は5キーとも新ツールのバッジを0.9秒表示してからセッションを表示）
-（状態色表示。押すと該当ツールのアプリを前面化。既存プラグイン動作）
+`0_0`〜`4_0`: `com.vibe.deck.status.agent` slot=1..5。**2026-12-20 改定: 4ツール混在**（bridge `/board` の5レーン。選択中のツールだけではない）。各カード右上にツール名タグ（Claude / Codex / Cursor / Gemini）。レーンは固定（セッションは自分のキーを保つ）。要対応（質問・エラー・未読の完了）と実行中は5枠に収まる限り常に表示し、空きを待機中で埋める。
+押すと: 既読にする → コントロールキーをそのレーンのツールに向ける（バッジの演出なし）→ そのアプリを前面化（Cursor は `cursor://` ディープリンク）。空きレーンを押すと選択中ツールのアプリを前面化。
+（詳細は「2026-12-20: 監督デッキ」節）
 
-### Page 1 — CONTROL
+### Page 1 — WATCH（2026-12-20 改定。旧 CONTROL）
 
 | キー | 機能 | 実装 |
 |------|------|------|
-| 0_1 | Accept | plugin verb `accept` |
-| 1_1 | Reject | plugin verb `reject` |
+| 0_1 | Inbox（ライブゲージ） | plugin widget `inbox`（bridge `/board`）。要対応の件数。押すと次の1件へ移動 |
+| 1_1 | Continue | プロンプト貼り付け（Enter なし）「続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。」 |
 | 2_1 | Stop | plugin verb `stop` |
 | 3_1 | Diff | plugin verb `diff` |
 | 4_1 | New | plugin verb `new` |
 | 0_2 | Voice | plugin verb `voice` |
-| 1_2 | Terminal | plugin verb `terminal` |
-| 2_2 | Mode | plugin verb `mode` |
+| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。残量バー最大3本 |
+| 2_2 | Health（ライブゲージ） | plugin widget `health`。押すと再チェック |
 | 3_2 | （小窓予約） | `smallwindow.window`（ハードの細長バー=時計ウィジェットと重なるため、全ページで Background 予約。キーは置かない） |
 
 ※ページ移動は下段の物理ボタン（0_3/1_3）で行う（→Skills キーは小窓と重なるため廃止）。
+※Accept / Reject / Mode は Page 3 へ、Terminal は Page 4 へ移動（理由は「2026-12-20」節）。
 
 ### Page 2 — SKILLS（system.text プロンプト・全ツール同一）
 
@@ -64,13 +66,15 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 | キー | 機能 | 実装 |
 |------|------|------|
-| 0_1 | Tool | plugin `dial.tool` mode:"cycle"（押すたびツール切替） |
-| 1_1 | Refresh | `com.vibe.deck.status.refresh` |
-| 2_1 | Settings | hotkey ⌘, |
-| 3_1 | Help | ツール別 help（cursor ⇧⌘P / codex ⇧⌘/ / claude ⌘/） |
+| 0_1 | Accept | plugin verb `accept`（選択中ツールに質問があるときだけ橙に点滅） |
+| 1_1 | Reject | plugin verb `reject` |
+| 2_1 | Mode | plugin verb `mode` |
+| 3_1 | Refresh | `com.vibe.deck.status.refresh` |
 | 4_1 | Model | ツール別モデルメニュー（cursor ⌘/ / codex ⇧⌘P / claude ⇧⌘I）— 位置と意味は共通 |
 | 0_2〜2_2 | ツール固有ゾーン | 下表（唯一ツールで変わる行。隔離を明示） |
 | 3_2 | （小窓予約） | Background |
+
+※2026-12-20: Tool / Settings / Help キーを削除（ツール切替は左ダイヤル。Settings と Help は最も押されていなかった）。
 
 ツール固有ゾーン（Page3 下段 0_2〜2_2 の3キー）:
 - cursor: Composer ⌘I / Context ⇧⌘L / Inline ⌘K
@@ -84,7 +88,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | キー | 名前 | icon | プロンプト |
 |------|------|------|-----------|
 | 0_1 | Goal | goal | "ゴール: 次の状態になるまで自走で完了させてください → " |
-| 1_1 | Continue | continue | "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。" |
+| 1_1 | Terminal | terminal | plugin verb `terminal`（⌃`。Continue は Page 1 へ移動） |
 | 2_1 | FixAll | fixall | "残っているエラー・警告・テスト失敗をすべて修正してください。" |
 | 3_1 | TestAll | testall | "テストを追加・実行し、全部通るまで修正を繰り返してください。" |
 | 4_1 | Ship | ship | "変更をセルフレビューして、コミットメッセージを付けてコミットまで仕上げてください。" |
@@ -110,7 +114,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | 中 3_3 **Session** | 前/次セッション（claude ⌃⇧Tab/⌃Tab・codex/cursor ⌘[/⌘]・gemini ⌥↑/⌥↓） | claude Mode ⇧⌘M・codex 履歴 ⌘G・cursor Mode ⌘.・gemini 会話ピッカー ⌘K | 同上（選択中ツールに自動追従） |
 | 右 4_3 **Select** | ↑/↓ | Return | 標準 hotkey（変更なし） |
 
-ツール切替: Page 3 `0_1` の **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたび bridge の `POST /tool/next` で次のツールへ（**その場切替**。バッジ表示は選択中のツール）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
+ツール切替（※2026-12-20 に Tool キーは削除。左ダイヤルが切替の入口。以下は経緯）: Page 3 `0_1` にあった **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたび bridge の `POST /tool/next` で次のツールへ（**その場切替**。バッジ表示は選択中のツール）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
 
 ~~ツール切替リングは `profile-ring.json` に3プロファイル名を書いて限定する~~ → **廃止（2026-12-17）**。ツール順は bridge 側の固定順（Claude Code → Codex → Cursor → Gemini → 先頭）。
 
@@ -118,12 +122,56 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 - **理由**: Ulanzi Studio にはプロファイル切替の外部APIが無い（実機検証済み）。旧方式は `CurrentProfile` を書き換えて Studio を再起動しており、切替1回あたり約10秒デッキが無反応・フィードバック無しで、再起動のたびに crashpad／プラグインの補助プロセスが残った。
 - **新方式**: プロファイルは「Vibe Deck」1つ（4ツール共用）。bridge が選択中のツールを保持（永続化）し、plugin が上段レーンと全コントロールキーを約20msでその場で付け替える。Studio は再起動しない。
-- **切替時の表示**: 上段5キーに新ツールのバッジ（例 `Codex`）を0.9秒表示 → そのツールのセッション表示。コントロールキーはツールのテーマ色（Claude=オレンジ / Codex=ティール / Cursor=青 / Gemini=紫）で再描画。Page 3 の Tool キーは選択中ツールのバッジを表示し、押すと切替。
+- **切替時の表示**: 〔2026-12-20 改定〕新ツールのバッジ（例 `Codex`）を0.9秒表示するのは**コントロールキー**（上段レーンは4ツール混在のため変わらない）→ そのツールのアイコン・色。コントロールキーはツールのテーマ色（Claude=オレンジ / Codex=ティール / Cursor=青 / Gemini=紫）で再描画。（旧: 上段5キーにバッジ。Page 3 の Tool キーは削除）
 - **ツール別キー**: Page 3/4 下段左3キーと Help は選択中ツールで意味とアイコンが変わる（対応表は従来どおり）。Skills / Commands のプロンプトキーは選択中ツールのアプリを前面にして貼り付ける。ツールのアプリが既に最前面ならアクティベート待ちなしで即送出。
 - **bridge API**: `GET /deck`、`GET /deck/wait?after=<seq>`（ロングポーリング）、`POST /tool/next|prev`、`POST /tool/set?tool=claude|codex|cursor|gemini`、`POST /dial/<tool_press|session_prev|session_next|session_press>`。POST は `X-Vibe-Deck: 1` 必須。`/profile/next|prev` は別名として残置、`/profile/pending`・`/profile/list` は削除。
 - **プリセット**: `presets/` は「Vibe Deck」のみ（ツール別4種は削除）。install.sh / wire-deck.mjs が「Vibe Deck」を作成して現在のプロファイルにし、旧4プロファイルが残っていれば同一レイアウトに配線し直す。
 - **制限（据え置き）**: Mac の画面ロック中は、ダイヤルのホットキーもキー送出も効かない（macOS が入力をロック画面へ送るため）。
 - 以降の本書中の「プロファイル巡回」「Studio 自動再起動」「`/profile/*`」「既存4プロファイル」の記述は、この改定より前の経緯として読むこと。
+
+### 2026-12-20: 監督デッキ（自走AIの計器盤）
+
+**なぜ**: AI が自走モード（auto）で動くようになり、承認を求められる場面がほとんど無くなった。プラグインのキーログは7月以降で計103回の押下、うち97回が7月。最後の押下は 2026-08-27。Accept は16回で、すべて7月。デッキの役目は「承認リモコン」から「自走するAIの監督」（気づく・完成を確かめる・次の指示を送る・止める・燃料を見る）に移った。
+
+**変更の要点**
+- **上段5レーンを4ツール混在に**。要対応（質問・エラー・未読の完了）と実行中は5枠に収まる限り常に表示し、空きを待機中で埋める。各カード右上にツール名タグ。
+- **Page 1 を Watch に改名**: 中段 Inbox / Continue / Stop / Diff / New、下段 Voice / Fuel / Health（3_2 は時計の予約のまま）。
+- **Page 3**: Accept / Reject / Mode / Refresh / Model。Tool / Settings / Help キーを削除。**Page 4**: 1_1 は Terminal（Continue は Page 1 へ）。
+- **夜間モード**、設定ファイル、bridge の新API。
+
+**Inbox**（ライブゲージ）: 要対応の件数。質問があれば橙、エラーがあれば赤、未読の完了だけなら緑、0件なら暗い灰色で「0 all clear」。次の1件のツール名とタイトルを表示。押すと次の1件へ（順序: 質問 → エラー → 未読の完了、各グループ内は古い順）。既読にし、コントロールキーをそのツールに向け、アプリを前面化。
+**Continue**: 選択中ツールへ定型文を貼る（Enter なし。Return か右ダイヤル押し込みで送信）。
+**Fuel**（ライブゲージ）: 最大3本のバー。Codex 5時間枠 % / Codex 週枠 % / Claude コンテキスト（記憶の使用量）%（余れば Codex コンテキスト %）。緑 70未満・黄 70〜89・赤 90以上。リセット時刻を過ぎた Codex 枠は「reset」。コンテキストは直近2時間に動いた会話だけ。
+**Health**（ライブゲージ）: 緑「OK n/n jobs」または赤「NG k」＋最初に失敗した検査の名前と理由。押すと今すぐ再検査。既定の検査: ダイヤルキー常駐（launchd `com.vibe.deck.dialhotkeys` が動作中）と second-brain 週次整理ログ（`~/Projects/second-brain/ledger/curation-log.md` の最新 `- YYYY-MM-DD` 行が14日以内）。後者は、週次クラウドジョブが2か月消えたまま気づかれなかった事故の再発防止。
+
+**判断と理由**
+- **レーンは固定（sticky）、並べ替えない**: 毎回並べ替えるとカードが横にずれ、デッキが誤動作しているように見えた（slots.ts で一度直した経緯）。セッションは自分のキーを保ち、空いた枠に新しいものを入れる。
+- **ツールの識別は色でなく名前タグ**: ツール色（Claude の橙・Cursor の青・Codex のティールなど）は状態色（橙=質問・青=作業中・緑=完了）と衝突して読み間違える。
+- **Accept を Page 3 へ**: 実測で使用がほぼ無い（上記ログ）。誤爆防止ガード（C2）はそのまま。Page 3 の Accept は選択中ツールに質問があるときだけ橙に点滅。
+- **Tool / Settings / Help を削除**: ツール切替は左ダイヤルで足り、Settings と Help は最も押されていなかったため、枠を Watch に回した。
+- **既読の管理を bridge へ**: 混在レーンの並び（要対応を必ず見せる）と Inbox の件数は「未読の完了」を知らないと決められないため、既読を plugin から bridge に移した（`POST /ack`）。
+- **Claude Code のプラン上限は出さない**: ローカルに記録が無いため取得できない（Codex は rollout の token_count から、Claude はトランスクリプトの usage からコンテキストのみ取れる）。
+- **左ダイヤルの意味**: 選択中ツール（コントロールキーの向き先）だけを切り替える。レーンは全ツールを映すので変わらない。レーン押下・Inbox 押下も選択中ツールを変える（`POST /tool/set?quiet=1` でバッジ演出なし）。
+- **Health は読み取り専用**: ユーザー定義のコマンドは一切実行しない（launchd の状態・ログの日付・ファイルの更新時刻を読むだけ）。
+
+**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。それ以外（コントロールキー・Fuel）は黒。オンになる条件: `python3 ~/Scripts/quiet.py on` が見張り中（自動で追従）、設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。
+
+**設定ファイル**（任意）: `~/Library/Application Support/Vibe Deck/settings.json`（自動で再読込・再起動不要）。
+
+```json
+{
+  "night":  { "start": "23:00", "end": "07:00", "followQuiet": true },
+  "health": [
+    { "name": "Dial keys", "type": "launchd", "label": "com.vibe.deck.dialhotkeys", "expect": "running" },
+    { "name": "Weekly", "type": "dated-log", "path": "~/Projects/second-brain/ledger/curation-log.md", "maxAgeDays": 14 },
+    { "name": "Backup", "type": "file-age", "path": "~/backup/last", "maxAgeHours": 26 }
+  ]
+}
+```
+
+検査の種類: `launchd`（`expect` が "running"=PID あり、"exit0"=最後の終了ステータスが0）、`dated-log`（`pattern` で日付を拾う。省略時は「- 2026-12-14」形式の行）、`file-age`。検査は最大12個、名前は24文字まで。`health` 配列を書くと既定の検査は置き換わる。
+
+**bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
 
 ## 翻訳テーブル（plugin.js 内に一元化。キーは osascript System Events keystroke/key code で送出）
 

@@ -217,6 +217,14 @@
   .key.lane.st-input{background:linear-gradient(170deg,#ffb254,#f08414);color:#3a2100;box-shadow:0 0 20px rgba(255,159,46,.55);animation:pulse 1.8s ease-in-out infinite}
   .key.lane.st-error{background:linear-gradient(170deg,#ff6b6b,#d92626);color:#fff;box-shadow:0 0 18px rgba(255,77,77,.5)}
   .key.lane.st-ready{background:linear-gradient(170deg,#39404c,#262c36);color:#9aa4b2;box-shadow:none}
+  .key.lane .tt{position:absolute;top:7%;right:9%;font-size:clamp(5px,1.05vw,8px);opacity:.7;font-weight:600;letter-spacing:.02em}
+  .key.gauge{gap:2px}
+  .key.gauge .gv{font-size:clamp(9px,2vw,15px);font-weight:700;line-height:1}
+  .key.gauge.g-ok .gv{color:#54e89a}
+  .key.gauge.g-q .gv{color:#ffb254}
+  .key.gauge .bars{display:flex;flex-direction:column;gap:3px;width:70%}
+  .key.gauge .bars i{display:block;height:4px;border-radius:2px;background:#54e89a}
+  .key.gauge .bars i.w{background:#ffb254}
   /* guard dots */
   .gd{position:absolute;bottom:8%;display:flex;gap:4px}
   .gd i{width:5px;height:5px;border-radius:50%;display:block}
@@ -463,23 +471,28 @@
       <div class="feat-grid">
         <div class="feat" style="--fa:var(--claude)">
           <h3><span class="en">Unified layout</span><span class="ja">統一レイアウト</span></h3>
-          <p><span class="en">Same key, same meaning on Claude Code, Codex, and Cursor. Tool differences (Return / <kbd>a</kbd> / ⌘⌫ …) are absorbed by a built-in translation table. You tell tools apart by theme colour: purple / teal / blue.</span>
-          <span class="ja">Claude Code・Codex・Cursor で同じ位置のキーは同じ意味。ツール差（Return / <kbd>a</kbd> / ⌘⌫ など）は内蔵の翻訳テーブルが吸収。見分けはテーマ色（紫/ティール/青）のみ。</span></p>
+          <p><span class="en">Same key, same meaning on Claude Code, Codex, Cursor, and Gemini. Tool differences (Return / <kbd>a</kbd> / ⌘⌫ …) are absorbed by a built-in translation table. You tell tools apart by theme colour: purple / teal / blue.</span>
+          <span class="ja">Claude Code・Codex・Cursor・Gemini で同じ位置のキーは同じ意味。ツール差（Return / <kbd>a</kbd> / ⌘⌫ など）は内蔵の翻訳テーブルが吸収。見分けはテーマ色（紫/ティール/青）のみ。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-input)">
           <h3><span class="en">State-guarded keys</span><span class="ja">誤爆防止ガード</span></h3>
-          <p><span class="en">Accept / Reject only fire while the lane is orange (Input) — Cursor also allows green (Done) for accepting all pending edits. Stop fires only on blue or orange. A guard-blocked press sends nothing: you get a warning sound and a red flash on the key. While a lane is orange, the Accept key itself blinks orange (Armed).</span>
-          <span class="ja">Accept / Reject は橙（Input）のときだけ送出（Cursor のみ緑 Done でも有効＝変更の一括承認/棄却）。Stop は青/橙のときのみ。ガードに阻止された押下は何も送出されず、警告音＋キーの赤フラッシュで知らせます。橙の間は Accept キー自体がオレンジ点滅（Armed）します。</span></p>
+          <p><span class="en">Accept / Reject only fire while the lane is orange (Input) — Cursor also allows green (Done) for accepting all pending edits. Stop fires only on blue or orange. A guard-blocked press sends nothing: you get a warning sound and a red flash on the key. Accept / Reject now live on Page 3; the Accept key blinks orange (Armed) while the active tool has a question.</span>
+          <span class="ja">Accept / Reject は橙（Input）のときだけ送出（Cursor のみ緑 Done でも有効＝変更の一括承認/棄却）。Stop は青/橙のときのみ。ガードに阻止された押下は何も送出されず、警告音＋キーの赤フラッシュで知らせます。Accept / Reject は Page 3 にあり、選んでいるツールに質問がある間は Accept キー自体がオレンジ点滅（Armed）します。</span></p>
+        </div>
+        <div class="feat" style="--fa:var(--st-done)">
+          <h3><span class="en">Supervisor deck</span><span class="ja">監督デッキ</span></h3>
+          <p><span class="en">Agents now run on their own, so the deck is built for supervising, not approving. Page 1 (“Watch”) has an <b>Inbox</b> gauge (how many things need you — orange = question, red = error, green = unread finish; press to jump to the next one), <b>Continue</b> (pastes “keep going until it is done”, never presses Enter), <b>Stop</b>, <b>Diff</b>, <b>New</b>, <b>Voice</b>, a <b>Fuel</b> gauge (Codex 5-hour and weekly use, Claude context; green &lt;70, amber 70–89, red ≥90 %) and a <b>Health</b> gauge (read-only checks of your background jobs, e.g. the weekly second-brain curation log). The five lanes mix all four tools, stay put (a session keeps its key) and carry a small tool-name tag. <b>Night mode</b> darkens everything except questions and errors; it follows <code>quiet.py</code>, a schedule, or <code>POST /night</code>. Optional settings: <code>~/Library/Application Support/Vibe Deck/settings.json</code>. Claude Code's plan limits are not recorded locally, so they are not shown.</span>
+          <span class="ja">AI が自走するようになったので、デッキの役目を「承認」から「監督」に変えました。Page 1「Watch」には、<b>Inbox</b>（自分に用があるものの件数。橙=質問・赤=エラー・緑=未読の完了。押すと次の1件へ）、<b>Continue</b>（「続きを完了まで進めて」を貼る。Enter は送りません）、<b>Stop</b>・<b>Diff</b>・<b>New</b>・<b>Voice</b>、<b>Fuel</b>（Codex の5時間枠・週枠、Claude の記憶の使用量。緑70%未満・黄70〜89%・赤90%以上）、<b>Health</b>（常駐ジョブの読み取り専用チェック。例: second-brain の週次整理ログ）が並びます。上段5レーンは4ツール混在で、セッションは自分のキーを保ち（並べ替えません）、右上にツール名が付きます。<b>夜間モード</b>は質問とエラー以外を消灯し、<code>quiet.py</code>・時間帯・<code>POST /night</code> で切り替わります。任意の設定ファイルは <code>~/Library/Application Support/Vibe Deck/settings.json</code>。Claude Code のプラン上限はローカルに記録されないため表示しません。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-think)">
           <h3><span class="en">5 dynamic lane cards</span><span class="ja">5枚の動的レーンカード</span></h3>
-          <p><span class="en">Each top-row key is a full-colour card: state label, elapsed time, session name, and — while orange — what awaits approval (e.g. <kbd>Bash: git push</kbd>). Thinking breathes, Input blinks, Done pops a white check; lanes light up left to right at startup. Press a lane to mark it read and focus the tool — Cursor jumps straight to that project's window via a <kbd>cursor://</kbd> deep link.</span>
-          <span class="ja">上段5キーは全面1色のカード（状態色＋白抜き文字）。状態ラベル・経過時間・セッション名、橙のときは承認内容（例 <kbd>Bash: git push</kbd>）を表示。作業中は呼吸、承認待ちは点滅、完了直後は白チェックのポップ、起動時は左から順に点灯。押すと既読化＋フォーカスで、Cursor は <kbd>cursor://</kbd> ディープリンクで該当プロジェクトのウィンドウへ直接ジャンプします。</span></p>
+          <p><span class="en">Each top-row key is a full-colour card: state label, elapsed time, session name, and — while orange — what awaits approval (e.g. <kbd>Bash: git push</kbd>). Thinking breathes, Input blinks, Done pops a white check; lanes light up left to right at startup. Lanes mix all four tools, each with a small tool-name tag. Press a lane to mark it read, point the control keys at that tool and focus its app — Cursor jumps straight to that project's window via a <kbd>cursor://</kbd> deep link.</span>
+          <span class="ja">上段5キーは全面1色のカード（状態色＋白抜き文字）。状態ラベル・経過時間・セッション名、橙のときは承認内容（例 <kbd>Bash: git push</kbd>）を表示。作業中は呼吸、承認待ちは点滅、完了直後は白チェックのポップ、起動時は左から順に点灯。上段は4ツール混在で、右上にツール名が付きます。押すと既読化＋コントロールキーをそのツールに向ける＋アプリ前面化で、Cursor は <kbd>cursor://</kbd> ディープリンクで該当プロジェクトのウィンドウへ直接ジャンプします。</span></p>
         </div>
         <div class="feat" style="--fa:var(--codex)">
-          <h3><span class="en">Dials + Tool key</span><span class="ja">ダイヤルと Tool キー</span></h3>
-          <p><span class="en">Rotating the left dial switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is a jog dial for the autonomy menu (Effort / command menu / model). Switching is in place — no Studio restart, every key re-targets within ~20&nbsp;ms; the five lane keys briefly (0.9&nbsp;s) show the new tool's badge, then that tool's sessions. Rotate right = next tool, left = previous (wraps). Pressing the left dial opens the active tool's picker; the middle dial's press opens its mode menu / history / conversation picker. The Tool key on Page 3 cycles the tools too. The dials run through a small resident, <kbd>dial-hotkeys</kbd> (LaunchAgent <code>com.vibe.deck.dialhotkeys</code>), which <code>install.sh</code> builds and installs: the dial sends a Hyper combo and the resident forwards it to the bridge. Prompt keys paste into the active tool's app.</span>
-          <span class="ja">左ダイヤルの回転でツール切替（Claude Code → Codex → Cursor → Gemini）、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）のジョグ。Page 3 の Tool キーでも切替できます。切替はその場で行われ、Studio の再起動はありません（約20ミリ秒で全キーが付け替わり、上段5キーに新ツールのバッジが0.9秒出てからそのツールのセッションを表示）。右回転=次のツール／左回転=前のツール（循環）。左ダイヤルの押し込みは選択中ツールのピッカー、中ダイヤルの押し込みはモード／履歴／会話ピッカーを開きます。ダイヤルは常駐 <kbd>dial-hotkeys</kbd>（LaunchAgent <code>com.vibe.deck.dialhotkeys</code>）が担当し、<code>install.sh</code> が Swift のビルドと設置まで行います（ダイヤルが Hyper コンボを送り、常駐が bridge に伝える）。Skills / Commands のプロンプトキーは選択中ツールのアプリに貼り付けます。</span></p>
+          <h3><span class="en">Dials</span><span class="ja">ダイヤル</span></h3>
+          <p><span class="en">Rotating the left dial switches the tool (Claude Code → Codex → Cursor → Gemini), the middle dial switches sessions/chats, and the right dial is a jog dial for the autonomy menu (Effort / command menu / model). Switching is in place — no Studio restart, the control keys re-target within ~20&nbsp;ms and briefly (0.9&nbsp;s) show the new tool's badge, then that tool's icons and colours (the lanes show every tool, so they do not change). Rotate right = next tool, left = previous (wraps). Pressing the left dial opens the active tool's picker; the middle dial's press opens its mode menu / history / conversation picker. The dials run through a small resident, <kbd>dial-hotkeys</kbd> (LaunchAgent <code>com.vibe.deck.dialhotkeys</code>), which <code>install.sh</code> builds and installs: the dial sends a Hyper combo and the resident forwards it to the bridge. Prompt keys paste into the active tool's app.</span>
+          <span class="ja">左ダイヤルの回転でツール切替（Claude Code → Codex → Cursor → Gemini）、中ダイヤルはセッション／チャット移動、右ダイヤルは自律軸メニュー（Effort / コマンドメニュー / モデル）のジョグ。切替はその場で行われ、Studio の再起動はありません（約20ミリ秒でコントロールキーが付け替わり、新ツールのバッジが0.9秒出てからそのツールのアイコン・色に。上段レーンは全ツールを映すので変わりません）。右回転=次のツール／左回転=前のツール（循環）。左ダイヤルの押し込みは選択中ツールのピッカー、中ダイヤルの押し込みはモード／履歴／会話ピッカーを開きます。ダイヤルは常駐 <kbd>dial-hotkeys</kbd>（LaunchAgent <code>com.vibe.deck.dialhotkeys</code>）が担当し、<code>install.sh</code> が Swift のビルドと設置まで行います（ダイヤルが Hyper コンボを送り、常駐が bridge に伝える）。Skills / Commands のプロンプトキーは選択中ツールのアプリに貼り付けます。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-done)">
           <h3><span class="en">Auto-focus, then send</span><span class="ja">自動前面化→送出</span></h3>
@@ -488,8 +501,8 @@
         </div>
         <div class="feat" style="--fa:var(--cursor)">
           <h3><span class="en">Local bridge</span><span class="ja">ローカルブリッジ</span></h3>
-          <p><span class="en">A resident process on <kbd>127.0.0.1:17823</kbd> aggregates agent state; the plugin diff-updates tiles about every 150&nbsp;ms. Claude Code hooks push approvals to <kbd>/event</kbd>, and <kbd>/dashboard</kbd> shows every tool's lanes live in a browser on the same Mac. If the bridge stops, Accept / Reject / Stop are withheld and all lanes show dark-gray OFFLINE (after 3 consecutive failed fetches; recovers automatically).</span>
-          <span class="ja">常駐プロセス（<kbd>127.0.0.1:17823</kbd>）が状態を集約し、プラグインが約150msで差分更新。Claude Code の hooks が <kbd>/event</kbd> に承認を通知し、<kbd>/dashboard</kbd> では全ツールのレーンを同一 Mac のブラウザでライブ表示。ブリッジ停止時は Accept / Reject / Stop を送出せず、全レーンが濃灰 OFFLINE 表示（3回連続の取得失敗で表示・自動復帰）。</span></p>
+          <p><span class="en">A resident process on <kbd>127.0.0.1:17823</kbd> aggregates agent state; the plugin diff-updates tiles about every 150&nbsp;ms. Claude Code hooks push approvals to <kbd>/event</kbd>, and <kbd>/dashboard</kbd> shows every tool's lanes live in a browser on the same Mac. <kbd>/board</kbd> serves the mixed lanes, Inbox, Fuel, Health and night state. If the bridge stops, Accept / Reject / Stop are withheld and all lanes show dark-gray OFFLINE (after 3 consecutive failed fetches; recovers automatically).</span>
+          <span class="ja">常駐プロセス（<kbd>127.0.0.1:17823</kbd>）が状態を集約し、プラグインが約150msで差分更新。Claude Code の hooks が <kbd>/event</kbd> に承認を通知し、<kbd>/dashboard</kbd> では全ツールのレーンを同一 Mac のブラウザでライブ表示。<kbd>/board</kbd> が混在レーン・Inbox・Fuel・Health・夜間の状態を返します。ブリッジ停止時は Accept / Reject / Stop を送出せず、全レーンが濃灰 OFFLINE 表示（3回連続の取得失敗で表示・自動復帰）。</span></p>
         </div>
       </div>
     </div>
@@ -501,13 +514,13 @@
       <p class="eyebrow"><span class="en">Deck map</span><span class="ja">デッキマップ</span></p>
       <h2><span class="en">The Vibe Deck OS layout</span><span class="ja">統一レイアウト「Vibe Deck OS」</span></h2>
       <p class="lede">
-        <span class="en">Switch pages and tools below — this is the actual key map. The top lane row never changes; page flipping is done with the two physical buttons.</span>
-        <span class="ja">下のタブでページとツールを切り替えられます（実際のキー配置図）。上段レーンは常に固定。ページ移動は下段の物理ボタン左右で行います。</span>
+        <span class="en">Switch pages and tools below — this is the actual key map. The top lane row is the same on every page (and mixes all four tools — the tags below show the tool); page flipping is done with the two physical buttons.</span>
+        <span class="ja">下のタブでページとツールを切り替えられます（実際のキー配置図）。上段レーンは全ページ共通（4ツール混在。右上の文字がツール名）。ページ移動は下段の物理ボタン左右で行います。</span>
       </p>
 
       <div class="deck-controls">
         <div class="seg" role="group" aria-label="Deck page">
-          <button type="button" data-page="1" aria-pressed="true">Page 1 · CONTROL</button>
+          <button type="button" data-page="1" aria-pressed="true">Page 1 · WATCH</button>
           <button type="button" data-page="2" aria-pressed="false">Page 2 · SKILLS</button>
           <button type="button" data-page="3" aria-pressed="false">Page 3 · SYSTEM</button>
         </div>
@@ -527,28 +540,28 @@
 
           <p class="rowlab"><span class="en">Top row — agent lanes (all pages)</span><span class="ja">上段 — エージェントレーン（全ページ共通）</span></p>
           <div class="krow" aria-hidden="true">
-            <div class="key lane st-think"><span class="slot">L1</span><span class="kg">◐</span><span class="kl">Thinking</span></div>
-            <div class="key lane st-input"><span class="slot">L2</span><span class="kg">?</span><span class="kl">Input</span></div>
-            <div class="key lane st-done"><span class="slot">L3</span><span class="kg">✓</span><span class="kl">Done</span></div>
-            <div class="key lane st-idle"><span class="slot">L4</span><span class="kg">‖</span><span class="kl">Idle</span></div>
+            <div class="key lane st-think"><span class="slot">L1</span><span class="tt">Claude</span><span class="kg">◐</span><span class="kl">Thinking</span></div>
+            <div class="key lane st-input"><span class="slot">L2</span><span class="tt">Codex</span><span class="kg">?</span><span class="kl">Input</span></div>
+            <div class="key lane st-done"><span class="slot">L3</span><span class="tt">Cursor</span><span class="kg">✓</span><span class="kl">Done</span></div>
+            <div class="key lane st-idle"><span class="slot">L4</span><span class="tt">Gemini</span><span class="kg">‖</span><span class="kl">Idle</span></div>
             <div class="key lane st-ready"><span class="slot">L5</span><span class="kl">Ready</span></div>
           </div>
 
           <!-- PAGE 1 -->
           <div class="pageset" data-page="1" aria-hidden="true">
-            <p class="rowlab"><span class="en">Middle row — control</span><span class="ja">中段 — コントロール</span></p>
+            <p class="rowlab"><span class="en">Middle row — watch</span><span class="ja">中段 — 監督</span></p>
             <div class="krow">
-              <div class="key"><span class="kg">▶</span><span class="kl">Accept</span><span class="gd"><i class="g-input"></i><i class="g-done"></i></span></div>
-              <div class="key"><span class="kg">✕</span><span class="kl">Reject</span><span class="gd"><i class="g-input"></i><i class="g-done"></i></span></div>
+              <div class="key gauge g-q"><span class="kl">Inbox</span><span class="gv">2</span></div>
+              <div class="key"><span class="kg">⏵</span><span class="kl">Continue</span></div>
               <div class="key"><span class="kg">■</span><span class="kl">Stop</span><span class="gd"><i class="g-think"></i><i class="g-input"></i></span></div>
               <div class="key"><span class="kg">±</span><span class="kl">Diff</span></div>
               <div class="key"><span class="kg">+</span><span class="kl">New</span></div>
             </div>
-            <p class="rowlab"><span class="en">Bottom row — utilities + widget</span><span class="ja">下段 — ユーティリティ＋小窓</span></p>
+            <p class="rowlab"><span class="en">Bottom row — voice, gauges + widget</span><span class="ja">下段 — 音声・ゲージ＋小窓</span></p>
             <div class="krow" style="margin-bottom:0">
               <div class="key"><span class="kg">🎙</span><span class="kl">Voice</span></div>
-              <div class="key"><span class="kg">&gt;_</span><span class="kl">Terminal</span></div>
-              <div class="key"><span class="kg">◒</span><span class="kl">Mode</span></div>
+              <div class="key gauge"><span class="bars"><i></i><i class="w"></i><i></i></span><span class="kl">Fuel</span></div>
+              <div class="key gauge g-ok"><span class="gv">OK</span><span class="kl">Health</span></div>
               <div class="widget" id="clock1">--:--</div>
             </div>
           </div>
@@ -576,10 +589,10 @@
           <div class="pageset" data-page="3" aria-hidden="true">
             <p class="rowlab"><span class="en">Middle row — system (shared)</span><span class="ja">中段 — システム（共通行）</span></p>
             <div class="krow">
-              <div class="key"><span class="kg">⇄</span><span class="kl">Tool</span></div>
+              <div class="key"><span class="kg">▶</span><span class="kl">Accept</span><span class="gd"><i class="g-input"></i><i class="g-done"></i></span></div>
+              <div class="key"><span class="kg">✕</span><span class="kl">Reject</span><span class="gd"><i class="g-input"></i><i class="g-done"></i></span></div>
+              <div class="key"><span class="kg">◒</span><span class="kl">Mode</span></div>
               <div class="key"><span class="kg">↻</span><span class="kl">Refresh</span></div>
-              <div class="key"><span class="kg">⚙</span><span class="kl">Settings</span></div>
-              <div class="key"><span class="kg">?</span><span class="kl">Help</span></div>
               <div class="key"><span class="kg">▤</span><span class="kl">Model</span></div>
             </div>
             <p class="rowlab"><span class="en">Bottom row — tool zone (the only row that differs) + widget</span><span class="ja">下段 — ツール固有ゾーン（唯一ツールで変わる行）＋小窓</span></p>
@@ -625,10 +638,10 @@
         </div>
 
         <p class="deck-note">
-          <span class="en"><b>Lane cards are live:</b> on the real deck each lane is a full-colour card showing the state label, elapsed time, and session name (Claude Code = session title, Codex = thread name or its start time, Cursor = project folder name), plus the pending approval while orange. Pressing a lane marks it read and focuses the tool. <b>Guard dots:</b> the small dots on Accept / Reject / Stop show which lane states arm that key — orange arms Accept / Reject (switch the profile to Cursor above and a green dot appears: Cursor also fires on Done), blue + orange arm Stop; while a lane is orange the Accept key blinks orange (Armed), and a guard-blocked press answers with a warning sound and a red flash. The slim bar at the bottom right is the built-in widget window (clock), not a key. Skill keys type a prompt opening into the chat box — they never auto-send.</span>
-          <span class="ja"><b>レーンは動的カード:</b> 実機では各レーンが全面1色のカードになり、状態ラベル・経過時間・セッション名（Claude Code=セッションタイトル / Codex=スレッド名か開始日時 / Cursor=プロジェクトフォルダ名）、橙のときは承認内容まで表示します。押すと既読化＋フォーカス。<b>ガードドット:</b> Accept / Reject / Stop の下の小さな点は「どの状態でそのキーが発火するか」を示します。橙で Accept / Reject が有効（上のプロファイルを Cursor にすると緑の点が増えます＝Cursor は Done でも有効）、Stop は青＋橙。橙の間は Accept キーがオレンジ点滅（Armed）し、ガードに阻止された押下は警告音＋赤フラッシュで知らせます。下段右端の細長い表示は本体の小窓ウィジェット（時計）でキーではありません。Skills キーはプロンプト冒頭を入力するだけで、送信はしません。</span>
+          <span class="en"><b>Lane cards are live:</b> on the real deck each lane is a full-colour card showing the state label, elapsed time, and session name (Claude Code = session title, Codex = thread name or its start time, Cursor = project folder name), plus the pending approval while orange. Pressing a lane marks it read, points the control keys at that tool and focuses its app; each card has a small tool-name tag (a colour would clash with the state colours). <b>Guard dots:</b> the small dots on Accept / Reject / Stop show which lane states arm that key — orange arms Accept / Reject (switch the profile to Cursor above and a green dot appears: Cursor also fires on Done), blue + orange arm Stop; the Accept key (now on Page 3) blinks orange (Armed) while the active tool has a question, and a guard-blocked press answers with a warning sound and a red flash. The slim bar at the bottom right is the built-in widget window (clock), not a key. Skill keys type a prompt opening into the chat box — they never auto-send.</span>
+          <span class="ja"><b>レーンは動的カード:</b> 実機では各レーンが全面1色のカードになり、状態ラベル・経過時間・セッション名（Claude Code=セッションタイトル / Codex=スレッド名か開始日時 / Cursor=プロジェクトフォルダ名）、橙のときは承認内容まで表示します。押すと既読化＋コントロールキーをそのツールに向ける＋アプリ前面化（右上の小さな文字がツール名。ツール色は状態色と紛らわしいため文字にしています）。<b>ガードドット:</b> Accept / Reject / Stop の下の小さな点は「どの状態でそのキーが発火するか」を示します。橙で Accept / Reject が有効（上のプロファイルを Cursor にすると緑の点が増えます＝Cursor は Done でも有効）、Stop は青＋橙。選んでいるツールに質問がある間は Page 3 の Accept キーがオレンジ点滅（Armed）し、ガードに阻止された押下は警告音＋赤フラッシュで知らせます。下段右端の細長い表示は本体の小窓ウィジェット（時計）でキーではありません。Skills キーはプロンプト冒頭を入力するだけで、送信はしません。</span>
         </p>
-        <p class="deck-note"><span class="en"><b>Page 4 — Commands</b> (not shown in the diagram above): five shared autonomous-run prompt keys — Goal / Continue / FixAll / TestAll / Ship — typed into the chat (never auto-sent), plus a per-tool zone: Claude Code <code>/compact</code> · session switch · element pick, Codex <code>/goal</code> · history · panel, Cursor next/prev diff hunk · queue message. See the manual for the full key map.</span><span class="ja"><b>Page 4 — Commands</b>（上の図には未掲載）: 全ツール共通の自走プロンプト5キー（Goal / Continue / FixAll / TestAll / Ship。入力のみで自動送信はしません）と、ツール固有ゾーン（Claude Code: /compact・セッション切替・要素ピック / Codex: /goal・履歴・パネル / Cursor: 差分ハンク移動・メッセージのキュー）。詳細は取扱説明書を参照。</span></p>
+        <p class="deck-note"><span class="en"><b>Page 4 — Commands</b> (not shown in the diagram above): Goal / Terminal / FixAll / TestAll / Ship — four shared autonomous-run prompts typed into the chat (never auto-sent) plus the Terminal toggle (Continue moved to Page 1), plus a per-tool zone: Claude Code <code>/compact</code> · session switch · element pick, Codex <code>/goal</code> · history · panel, Cursor next/prev diff hunk · queue message. See the manual for the full key map.</span><span class="ja"><b>Page 4 — Commands</b>（上の図には未掲載）: Goal / Terminal / FixAll / TestAll / Ship（Terminal 以外の4つは全ツール共通の自走プロンプトで、入力のみ・自動送信なし。Terminal は ⌃` でターミナル開閉。Continue は Page 1 へ移動）と、ツール固有ゾーン（Claude Code: /compact・セッション切替・要素ピック / Codex: /goal・履歴・パネル / Cursor: 差分ハンク移動・メッセージのキュー）。詳細は取扱説明書を参照。</span></p>
       </div>
     </div>
   </section>
@@ -707,8 +720,8 @@ cd vibe-deck-for-d200x
       <p class="eyebrow"><span class="en">Per-tool guides</span><span class="ja">ツール別ガイド</span></p>
       <h2><span class="en">What each key actually sends</span><span class="ja">各キーが実際に送るもの</span></h2>
       <p class="lede">
-        <span class="en">Same layout, different wiring underneath. The translation table below is applied automatically by the plugin — you never think about it.</span>
-        <span class="ja">レイアウトは同じでも、裏の配線はツールごとに違います。以下の翻訳テーブルはプラグインが自動適用するので、ユーザーが意識する必要はありません。</span>
+        <span class="en">Same layout, different wiring underneath. The translation table below is applied automatically by the plugin — you never think about it. Note: Accept / Reject / Mode now sit on Page 3 and Terminal on Page 4.</span>
+        <span class="ja">レイアウトは同じでも、裏の配線はツールごとに違います。以下の翻訳テーブルはプラグインが自動適用するので、ユーザーが意識する必要はありません。なお Accept / Reject / Mode は Page 3、Terminal は Page 4 に移りました。</span>
       </p>
 
       <div class="guide-tabs" role="group" aria-label="Tool guide">
