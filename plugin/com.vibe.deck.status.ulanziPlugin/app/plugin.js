@@ -264,7 +264,6 @@ function readJson(file, fallback) {
 
 let activeTool = "claude";
 let deckSeq = 0;
-let splashUntil = 0;
 let splashToken = 0;
 /** Night mode (from /board): only what needs the operator stays lit, dimmed. */
 let nightOn = false;
@@ -343,12 +342,10 @@ function applyTool(tool, why, quiet = false) {
   armedSent.clear();
   const token = ++splashToken;
   if (!quiet && !nightOn && paintSplash()) {
-    splashUntil = Date.now() + SPLASH_MS;
     setTimeout(() => {
       if (token === splashToken) repaintControls();
     }, SPLASH_MS);
   } else {
-    splashUntil = 0;
     repaintControls();
   }
   log("tool switch", prev, "->", tool, why || "", quiet ? "(quiet)" : "");
@@ -1040,7 +1037,8 @@ async function paint() {
     }
     pruneSessions(liveSessions);
 
-    if (lanes.length && now >= splashUntil) {
+    // The dial splash only covers control keys — lanes keep updating.
+    if (lanes.length) {
       logLaneStates(lanes);
       // Boot wave always runs on Phase A frames; cards take over next tick.
       if (!needsEmptyFlash && laneRenderer.available()) {
