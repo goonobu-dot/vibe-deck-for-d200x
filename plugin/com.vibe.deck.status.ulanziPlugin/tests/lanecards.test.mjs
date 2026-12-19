@@ -439,3 +439,45 @@ test("activate_app is limited to the four tool apps (no AppleScript injection)",
     assert.equal(lanecards.resolveFocusAction(mk(bad), 1), null, bad);
   }
 });
+
+// --- 2026-12-20 supervisor deck: gauges + mixed board ---------------------------
+import { createRequire as __cr } from "node:module";
+const __lc = __cr(import.meta.url)("../app/lanecards.js");
+
+test("widgetView inbox: severity order, next item, night rule", () => {
+  const b = { inbox: { count: 3, needsInput: 1, error: 1, done: 1, next: { tool: "codex", title: "pay" } } };
+  assert.deepEqual(__lc.widgetView("inbox", b, false).data, { count: 3, severity: "needs_input", tool: "codex", title: "pay" });
+  assert.equal(__lc.widgetView("inbox", b, true).dim, true);
+  const doneOnly = { inbox: { count: 1, needsInput: 0, error: 0, done: 1, next: { tool: "x", title: "t" } } };
+  assert.equal(__lc.widgetView("inbox", doneOnly, false).data.severity, "done");
+  assert.equal(__lc.widgetView("inbox", doneOnly, false).data.tool, "", "unknown tool dropped");
+  assert.deepEqual(__lc.widgetView("inbox", doneOnly, true), { off: true });
+});
+
+test("widgetView fuel: up to 3 rows, reset kept, off at night", () => {
+  const b = { fuel: { codex: { fiveHour: { pct: 10.4 }, week: { pct: 0, reset: true }, context: { pct: 5 } }, claude: { context: { pct: 91 } } } };
+  assert.deepEqual(__lc.widgetView("fuel", b, false).data.rows, [
+    { label: "Codex 5h", pct: 10 },
+    { label: "Codex week", reset: true },
+    { label: "Claude ctx", pct: 91 },
+  ]);
+  assert.deepEqual(__lc.widgetView("fuel", {}, false).data.rows, []);
+  assert.deepEqual(__lc.widgetView("fuel", b, true), { off: true });
+});
+
+test("widgetView health: unknown, ok, failing; lit at night only when failing", () => {
+  assert.deepEqual(__lc.widgetView("health", {}, false).data, { known: false });
+  const ok = { health: { total: 2, failing: [] } };
+  assert.deepEqual(__lc.widgetView("health", ok, true), { off: true });
+  const bad = { health: { total: 2, failing: [{ name: "Weekly", reason: "21d ago" }] } };
+  assert.equal(__lc.widgetView("health", bad, true).dim, true);
+  assert.equal(__lc.widgetView("nope", bad, false), null);
+});
+
+test("buildRenderRequest: tool tag only for known tools; dim flag; content key includes dim", () => {
+  assert.equal(__lc.buildRenderRequest({ state: "idle", tool: "codex" }).tool, "codex");
+  assert.equal(__lc.buildRenderRequest({ state: "idle", tool: "evil" }).tool, undefined);
+  assert.equal(__lc.buildRenderRequest({ state: "idle", dim: true }).dim, true);
+  const k = (dim) => __lc.buildContentKey({ tool: "c", slot: 1, state: "idle", title: "", elapsedMin: 0, detail: "", pop: false, urgent: false, dim });
+  assert.notEqual(k(true), k(false));
+});

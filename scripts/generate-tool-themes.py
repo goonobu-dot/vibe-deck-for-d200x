@@ -111,6 +111,10 @@ COMMANDS = [
     ("chats", "Chats", "tabs"),
     ("prevturn", "PrevTurn", "up"),
     ("nextturn", "NextTurn", "down"),
+    # 2026-12-20 supervisor deck: static fallbacks for the live gauges
+    ("inbox", "Inbox", "queue"),
+    ("fuel", "Fuel", "gauge"),
+    ("health", "Health", "check"),
 ]
 
 

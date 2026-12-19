@@ -81,25 +81,28 @@ export const HELP_HOTKEYS = Object.freeze({
  *   text     — plugin key pasting text   { text, enter }
  *   help     — plugin key, hotkey from HELP_HOTKEYS[active tool]
  *   toolCycle — plugin Tool key (cycles the active tool, shows its badge)
+ *   widget   — plugin live gauge painted from /board { widget: inbox|fuel|health }
  * All non-stock keys are plugin actions resolved for the ACTIVE tool.
  */
 export const PAGES = Object.freeze([
   {
-    name: "Control",
+    // 2026-12-20: agents now run on their own (auto modes) — the deck's job
+    // moved from approving to supervising. Page 1 = notice, check, send on.
+    name: "Watch",
     keys: {
-      "0_1": { type: "verb", verb: "accept", icon: "accept", name: "Accept" },
-      "1_1": { type: "verb", verb: "reject", icon: "reject", name: "Reject" },
+      "0_1": { type: "widget", widget: "inbox", icon: "inbox", name: "Inbox" },
+      "1_1": {
+        type: "prompt",
+        name: "Continue",
+        icon: "continue",
+        text: "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
+      },
       "2_1": { type: "verb", verb: "stop", icon: "stop", name: "Stop" },
       "3_1": { type: "verb", verb: "diff", icon: "diff", name: "Diff" },
       "4_1": { type: "verb", verb: "new", icon: "new", name: "New" },
       "0_2": { type: "verb", verb: "voice", icon: "voice", name: "Voice" },
-      "1_2": {
-        type: "verb",
-        verb: "terminal",
-        icon: "terminal",
-        name: "Terminal",
-      },
-      "2_2": { type: "verb", verb: "mode", icon: "mode", name: "Mode" },
+      "1_2": { type: "widget", widget: "fuel", icon: "fuel", name: "Fuel" },
+      "2_2": { type: "widget", widget: "health", icon: "health", name: "Health" },
       // 3_2 sits under the hardware small-window strip (clock) — a key icon
       // there is painted over by the widget, so the slot stays reserved.
       "3_2": { type: "background", name: "Background" },
@@ -157,13 +160,13 @@ export const PAGES = Object.freeze([
   {
     name: "System",
     keys: {
-      // Lanes already focus on press — this slot cycles the tool instead
-      // (plugin actions DO work on Keypad; Studio never routes Encoder events
-      // to third-party plugins, so the tool switch lives on a key).
-      "0_1": { type: "toolCycle", icon: "tool", name: "Tool" },
-      "1_1": { type: "refresh", icon: "refresh", name: "Refresh" },
-      "2_1": { type: "hotkey", icon: "settings", name: "Settings", hotkey: "⌘  ," },
-      "3_1": { type: "help", icon: "help", name: "Help" },
+      // Approvals are rare now — Accept / Reject live here, off the main page.
+      // (The Tool key went: the left dial switches tools; Settings and Help
+      // were the least used keys.)
+      "0_1": { type: "verb", verb: "accept", icon: "accept", name: "Accept" },
+      "1_1": { type: "verb", verb: "reject", icon: "reject", name: "Reject" },
+      "2_1": { type: "verb", verb: "mode", icon: "mode", name: "Mode" },
+      "3_1": { type: "refresh", icon: "refresh", name: "Refresh" },
       // Press-to-cycle: the plugin runs open-picker → down → return.
       "4_1": { type: "verb", verb: "cycle_model", icon: "model", name: "Model" },
       "3_2": { type: "background", name: "Background" },
@@ -202,12 +205,8 @@ export const PAGES = Object.freeze([
         icon: "goal",
         text: "ゴール: 次の状態になるまで自走で完了させてください → ",
       },
-      "1_1": {
-        type: "prompt",
-        name: "Continue",
-        icon: "continue",
-        text: "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
-      },
+      // Continue moved to Page 1 (Watch); Terminal took its place here.
+      "1_1": { type: "verb", verb: "terminal", icon: "terminal", name: "Terminal" },
       "2_1": {
         type: "prompt",
         name: "FixAll",
@@ -396,6 +395,8 @@ export function keyParam(spec) {
           TOOL_RING.map((t) => [t, keyParam(spec.perTool[t])]),
         ),
       };
+    case "widget":
+      return { widget: spec.widget, icon: spec.icon, name: spec.name };
     default:
       throw new Error(`keyParam: no plugin param for type "${spec.type}"`);
   }
@@ -490,6 +491,7 @@ export function buildKeyAction(spec, icon = {}) {
     case "text":
     case "help":
     case "zone":
+    case "widget":
       return vibePluginAction(ACTIONS.verb, spec.name, keyParam(spec), icon);
     default:
       throw new Error(`buildKeyAction: unknown key spec type "${spec.type}"`);

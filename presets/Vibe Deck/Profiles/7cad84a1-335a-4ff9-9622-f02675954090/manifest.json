@@ -4,7 +4,7 @@
       "Actions": {
         "2_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "2183f4cf-b8d0-41d2-a42c-14b96528a81e",
+          "ActionID": "90fda911-74e2-41c8-8715-67c5f1f12501",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -37,7 +37,7 @@
         },
         "3_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "0a6a9797-cd85-4e1c-8372-856a43c22350",
+          "ActionID": "445ae2ee-5c36-4f8b-bf06-2f92148a30f3",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -70,7 +70,7 @@
         },
         "4_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "bfd7975d-721c-4c62-a621-f4ed6474d537",
+          "ActionID": "e257f264-9c0b-487f-8911-3099071574de",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -108,7 +108,7 @@
       "Actions": {
         "0_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "189756eb-e0f2-431d-bd87-5d5acb376942",
+          "ActionID": "35a2860d-83f4-4f67-85cf-dade6361f4ec",
           "ActionParam": {
             "slot": 1
           },
@@ -130,7 +130,7 @@
         },
         "1_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "bfdcc4f5-a64b-442a-a984-de0383e9404b",
+          "ActionID": "89c93e2a-66d1-43ab-a240-f404a90f2d3a",
           "ActionParam": {
             "slot": 2
           },
@@ -152,7 +152,7 @@
         },
         "2_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "ac7bbaa5-d892-403f-9768-d226f917d93b",
+          "ActionID": "50ecf9fe-b792-46b3-9d90-d57f5e31aef5",
           "ActionParam": {
             "slot": 3
           },
@@ -174,7 +174,7 @@
         },
         "3_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "51eec3f2-a3e7-46cb-bbc2-060534d352d1",
+          "ActionID": "79942337-bc9a-44e2-90d3-c856f8a6d1d2",
           "ActionParam": {
             "slot": 4
           },
@@ -196,7 +196,7 @@
         },
         "4_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "1b1b41ae-8f71-427c-bff0-5225fa49d30c",
+          "ActionID": "15f58894-2c60-4065-9d20-ed02664a8780",
           "ActionParam": {
             "slot": 5
           },
@@ -218,16 +218,14 @@
         },
         "0_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "34abeea0-864c-487e-a13b-23f6a6d6ee2f",
+          "ActionID": "0a9662da-7746-47f3-bfb7-3cfd2673fa70",
           "ActionParam": {
-            "kind": "text",
-            "text": "Plan this feature before coding: ",
-            "enter": false,
-            "icon": "plan",
-            "name": "Plan"
+            "widget": "inbox",
+            "icon": "inbox",
+            "name": "Inbox"
           },
           "LinkedTitle": false,
-          "Name": "Plan",
+          "Name": "Inbox",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -237,23 +235,23 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_plan.png",
+              "IconRel": "Images/theme_claude_inbox.png",
               "Text": ""
             }
           ]
         },
         "1_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "379d0304-2298-4ac4-ba07-29d9b7b49eb3",
+          "ActionID": "a95a06c6-7e66-478d-b9c1-2f9d269eef37",
           "ActionParam": {
             "kind": "text",
-            "text": "Implement this: ",
+            "text": "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
             "enter": false,
-            "icon": "implement",
-            "name": "Implement"
+            "icon": "continue",
+            "name": "Continue"
           },
           "LinkedTitle": false,
-          "Name": "Implement",
+          "Name": "Continue",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -263,23 +261,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_implement.png",
+              "IconRel": "Images/theme_claude_continue.png",
               "Text": ""
             }
           ]
         },
         "2_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "0a286499-3300-4fc7-bf0e-23ef7b945dff",
+          "ActionID": "d1469d03-5be8-4a55-afec-3bac35ea4932",
           "ActionParam": {
-            "kind": "text",
-            "text": "Review this code: ",
-            "enter": false,
-            "icon": "review",
-            "name": "Review"
+            "verb": "stop",
+            "icon": "stop",
+            "name": "Stop"
           },
           "LinkedTitle": false,
-          "Name": "Review",
+          "Name": "Stop",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -289,23 +285,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_review.png",
+              "IconRel": "Images/theme_claude_stop.png",
               "Text": ""
             }
           ]
         },
         "3_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "2e70d94e-2f44-42be-bfc0-6cd3d5af81f4",
+          "ActionID": "c02e9f89-f57d-40f9-8aca-2eba011ebb54",
           "ActionParam": {
-            "kind": "text",
-            "text": "Fix this bug: ",
-            "enter": false,
-            "icon": "fix",
-            "name": "Fix"
+            "verb": "diff",
+            "icon": "diff",
+            "name": "Diff"
           },
           "LinkedTitle": false,
-          "Name": "Fix",
+          "Name": "Diff",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -315,23 +309,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_fix.png",
+              "IconRel": "Images/theme_claude_diff.png",
               "Text": ""
             }
           ]
         },
         "4_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "24eddb8a-ec23-4aa8-9764-a4974dc3406a",
+          "ActionID": "25e1be45-b49e-46fd-8938-780dfbba1fb1",
           "ActionParam": {
-            "kind": "text",
-            "text": "Write tests for: ",
-            "enter": false,
-            "icon": "test",
-            "name": "Test"
+            "verb": "new",
+            "icon": "new",
+            "name": "New"
           },
           "LinkedTitle": false,
-          "Name": "Test",
+          "Name": "New",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -341,23 +333,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_test.png",
+              "IconRel": "Images/theme_claude_new.png",
               "Text": ""
             }
           ]
         },
         "0_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "b35a8f0a-9392-4d0b-b1a7-059cf6174cc6",
+          "ActionID": "2869d83b-02ba-4677-97fc-f5e41cda549a",
           "ActionParam": {
-            "kind": "text",
-            "text": "Explain this: ",
-            "enter": false,
-            "icon": "explain",
-            "name": "Explain"
+            "verb": "voice",
+            "icon": "voice",
+            "name": "Voice"
           },
           "LinkedTitle": false,
-          "Name": "Explain",
+          "Name": "Voice",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -367,23 +357,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_explain.png",
+              "IconRel": "Images/theme_claude_voice.png",
               "Text": ""
             }
           ]
         },
         "1_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "c5afaf1e-c3fb-49d5-963c-7e68afb205df",
+          "ActionID": "5a234b56-5020-42a3-9105-ca43dd37b821",
           "ActionParam": {
-            "kind": "text",
-            "text": "Write a commit message for: ",
-            "enter": false,
-            "icon": "commit",
-            "name": "Commit"
+            "widget": "fuel",
+            "icon": "fuel",
+            "name": "Fuel"
           },
           "LinkedTitle": false,
-          "Name": "Commit",
+          "Name": "Fuel",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -393,23 +381,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_commit.png",
+              "IconRel": "Images/theme_claude_fuel.png",
               "Text": ""
             }
           ]
         },
         "2_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "39638224-98a1-4aa2-b997-7f236050b7ee",
+          "ActionID": "3a4679b5-2361-4a06-9dab-c2a0a30a5407",
           "ActionParam": {
-            "kind": "text",
-            "text": "Summarize the diff: ",
-            "enter": false,
-            "icon": "summary",
-            "name": "Summary"
+            "widget": "health",
+            "icon": "health",
+            "name": "Health"
           },
           "LinkedTitle": false,
-          "Name": "Summary",
+          "Name": "Health",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -419,14 +405,14 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_summary.png",
+              "IconRel": "Images/theme_claude_health.png",
               "Text": ""
             }
           ]
         },
         "3_2": {
           "Action": "com.ulanzi.ulanzideck.smallwindow.window",
-          "ActionID": "141dee57-4d99-4c78-85a4-02156551b6d3",
+          "ActionID": "6d9ce0fa-48ec-491b-8e5b-527f6d07de99",
           "ActionParam": {
             "SmallViewMode": 1
           },
@@ -444,7 +430,7 @@
         },
         "0_3": {
           "Action": "com.ulanzi.ulanzideck.page.prev",
-          "ActionID": "bef30c59-81cb-4006-93be-8002ba7bd36d",
+          "ActionID": "300a7097-98a1-4854-920f-cbb8e979df29",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "上一页",
@@ -465,7 +451,7 @@
         },
         "1_3": {
           "Action": "com.ulanzi.ulanzideck.page.next",
-          "ActionID": "94441622-2b3b-4822-a6c3-2b420a705c14",
+          "ActionID": "94e9a0cd-b1d7-4993-8445-50d378cabf12",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "下一页",
@@ -489,5 +475,5 @@
     }
   ],
   "Icon": "",
-  "Name": "Skills"
+  "Name": "Watch"
 }

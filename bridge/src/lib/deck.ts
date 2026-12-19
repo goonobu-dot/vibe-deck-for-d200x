@@ -28,14 +28,14 @@ export const DIAL_ACTIONS = [
 export type DialAction = (typeof DIAL_ACTIONS)[number];
 
 export type DeckEvent =
-  | { seq: number; at: number; type: "tool"; tool: DeckTool }
+  | { seq: number; at: number; type: "tool"; tool: DeckTool; quiet?: boolean }
   | { seq: number; at: number; type: "dial"; action: DialAction; tool: DeckTool };
 
 const MAX_EVENTS = 64;
 /** Long-poll ceiling; the plugin re-polls right away. */
 export const WAIT_MAX_MS = 25_000;
 
-function statePath(): string {
+export function statePath(): string {
   return (
     process.env.VIBE_DECK_STATE ||
     join(homedir(), "Library/Application Support/Vibe Deck/state.json")
@@ -100,13 +100,27 @@ export function snapshot(): { tool: DeckTool; seq: number; ring: readonly string
   return { tool: activeTool, seq, ring: TOOL_RING };
 }
 
-export function setActiveTool(tool: DeckTool): DeckTool {
+/**
+ * `quiet`: the switch came from pressing a lane / the Inbox key (the operator
+ * picked a session, the controls just follow it) — the plugin repaints the
+ * control keys without the badge splash.
+ */
+export function setActiveTool(
+  tool: DeckTool,
+  opts: { quiet?: boolean } = {},
+): DeckTool {
   if (tool !== activeTool) {
     activeTool = tool;
     saveTool(tool);
   }
   // Always emit, even for a no-op set: the plugin uses it to re-sync.
-  push({ seq: ++seq, at: Date.now(), type: "tool", tool });
+  push({
+    seq: ++seq,
+    at: Date.now(),
+    type: "tool",
+    tool,
+    ...(opts.quiet ? { quiet: true } : {}),
+  });
   return activeTool;
 }
 

@@ -208,6 +208,7 @@ def draw_card(
     bar_override: tuple[int, int, int] | None = None,
     dim_body: bool = False,
     pop_check: bool = False,
+    tool: str = "",
 ) -> Image.Image:
     """Render one card frame. Flattened to RGB (opaque, GIF-safe)."""
     spec = STATES[state]
@@ -222,10 +223,16 @@ def draw_card(
     # the whole card is the state color
     draw.rounded_rectangle((0, 0, SIZE - 1, SIZE - 1), radius=22, fill=bg)
 
-    # design A: glyph badge top-right — the cute icon set, kept small
-    glyph_fg = scale(fg, 0.8) if dim_body else fg
-    glyph_soft = scale(spec["bar"], 0.55) if state != "idle" else (150, 156, 170)
-    draw_state_glyph(draw, state, SIZE - 30, 30, 0.55, glyph_fg, glyph_soft)
+    if tool in TOOL_TAGS:
+        # Mixed board: the top-right corner names the tool (a color would
+        # clash with the state palette — Cursor blue vs THINK blue, etc.).
+        draw_tool_tag(img, TOOL_TAGS[tool])
+        draw = ImageDraw.Draw(img)
+    else:
+        # design A: glyph badge top-right — the cute icon set, kept small
+        glyph_fg = scale(fg, 0.8) if dim_body else fg
+        glyph_soft = scale(spec["bar"], 0.55) if state != "idle" else (150, 156, 170)
+        draw_state_glyph(draw, state, SIZE - 30, 30, 0.55, glyph_fg, glyph_soft)
 
     bar_font = load_font(16, rounded=True)
     draw.text((10, 10), spec["label"], font=bar_font, fill=fg)
@@ -259,6 +266,167 @@ def draw_card(
     ed = ImageDraw.Draw(edge)
     ed.rounded_rectangle((1, 1, SIZE - 2, SIZE - 2), radius=21, outline=CARD_EDGE, width=2)
     return Image.alpha_composite(img.convert("RGBA"), edge).convert("RGB")
+
+
+
+TOOL_TAGS = {"claude": "Claude", "codex": "Codex", "cursor": "Cursor", "gemini": "Gemini"}
+SLATE = (26, 32, 44)
+WHITE = (255, 255, 255)
+SOFT = (200, 206, 218)
+NIGHT_DIM = 0.42
+
+
+def draw_tool_tag(img: Image.Image, text: str) -> None:
+    """Dark pill with the tool name, top-right."""
+    font = load_font(13, rounded=True)
+    probe = ImageDraw.Draw(img)
+    w = text_width(probe, text, font)
+    x1, y0 = SIZE - 8, 8
+    x0, y1 = x1 - w - 14, y0 + 21
+    layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rounded_rectangle((x0, y0, x1, y1), radius=10, fill=(0, 0, 0, 120))
+    d.text((x0 + 7, y0 + 2), text, font=font, fill=(255, 255, 255, 255))
+    img.paste(Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB"))
+
+
+def dim_image(img: Image.Image, k: float = NIGHT_DIM) -> Image.Image:
+    return img.point(lambda v: int(v * k))
+
+
+def card_base(bg) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, SIZE - 1, SIZE - 1), radius=22, fill=bg)
+    return img, draw
+
+
+def fit_line(draw, text: str, font, max_width: int) -> str:
+    lines = wrap_text(draw, text, font, max_width, 1)
+    return lines[0] if lines else ""
+
+
+def meter_color(pct: int):
+    if pct >= 90:
+        return (239, 68, 68)
+    if pct >= 70:
+        return (245, 158, 11)
+    return (34, 197, 94)
+
+
+def as_int(v, lo=0, hi=100000) -> int:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return lo
+    return max(lo, min(hi, n))
+
+
+def widget_inbox(data: dict) -> Image.Image:
+    count = as_int(data.get("count"), 0, 999)
+    severity = clamp_str(data.get("severity"))
+    bg = {
+        "needs_input": (245, 158, 11),
+        "error": (239, 68, 68),
+        "done": (22, 163, 74),
+    }.get(severity, (44, 48, 58))
+    img, draw = card_base(bg)
+    draw.text((10, 10), "INBOX", font=load_font(16, rounded=True), fill=WHITE)
+    big = load_font(56, rounded=True)
+    draw.text((10, 30), str(count), font=big, fill=WHITE)
+    tool = clamp_str(data.get("tool"))
+    if tool in TOOL_TAGS:
+        draw_tool_tag(img, TOOL_TAGS[tool])
+        draw = ImageDraw.Draw(img)
+    title = clamp_str(data.get("title"))
+    small = load_font(14)
+    if count == 0:
+        draw.text((10, 108), "all clear", font=load_font(15, rounded=True), fill=SOFT)
+    else:
+        for i, line in enumerate(wrap_text(draw, title, small, SIZE - 20, 2)):
+            draw.text((10, 100 + i * 18), line, font=small, fill=WHITE)
+    return img
+
+
+def widget_fuel(data: dict) -> Image.Image:
+    img, draw = card_base(SLATE)
+    draw.text((10, 10), "FUEL", font=load_font(16, rounded=True), fill=WHITE)
+    rows = data.get("rows") if isinstance(data.get("rows"), list) else []
+    label_font = load_font(13, rounded=True)
+    if not rows:
+        draw.text((10, 64), "no data", font=load_font(15, rounded=True), fill=SOFT)
+        return img
+    y = 34
+    for row in rows[:3]:
+        if not isinstance(row, dict):
+            continue
+        label = clamp_str(row.get("label"))[:14]
+        reset = row.get("reset") is True
+        pct = as_int(row.get("pct"), 0, 100)
+        right = "reset" if reset else f"{pct}%"
+        draw.text((10, y), label, font=label_font, fill=SOFT)
+        rw = text_width(draw, right, label_font)
+        draw.text((SIZE - 10 - rw, y), right, font=label_font, fill=WHITE)
+        by = y + 18
+        draw.rounded_rectangle((10, by, SIZE - 10, by + 8), radius=4, fill=(60, 66, 80))
+        if not reset and pct > 0:
+            x1 = 10 + int((SIZE - 20) * pct / 100)
+            draw.rounded_rectangle((10, by, max(18, x1), by + 8), radius=4, fill=meter_color(pct))
+        y += 35
+    return img
+
+
+def widget_health(data: dict) -> Image.Image:
+    total = as_int(data.get("total"), 0, 99)
+    failing = data.get("failing") if isinstance(data.get("failing"), list) else []
+    known = data.get("known") is True
+    if not known:
+        bg = (44, 48, 58)
+    elif failing:
+        bg = (185, 28, 28)
+    else:
+        bg = (21, 112, 62)
+    img, draw = card_base(bg)
+    draw.text((10, 10), "HEALTH", font=load_font(16, rounded=True), fill=WHITE)
+    big = load_font(40, rounded=True)
+    small = load_font(14)
+    if not known:
+        draw.text((10, 44), "…", font=big, fill=WHITE)
+        return img
+    if not failing:
+        draw.text((10, 40), "OK", font=big, fill=WHITE)
+        draw.text((10, 108), f"{total}/{total} jobs", font=load_font(15, rounded=True), fill=WHITE)
+        return img
+    draw.text((10, 40), f"NG {len(failing)}", font=big, fill=WHITE)
+    first = failing[0] if isinstance(failing[0], dict) else {}
+    name = clamp_str(first.get("name"))
+    reason = clamp_str(first.get("reason"))
+    draw.text((10, 92), fit_line(draw, name, small, SIZE - 20), font=small, fill=WHITE)
+    draw.text((10, 112), fit_line(draw, reason, small, SIZE - 20), font=small, fill=(254, 202, 202))
+    return img
+
+
+WIDGETS = {"inbox": widget_inbox, "fuel": widget_fuel, "health": widget_health}
+
+
+def render_widget(req: dict) -> str:
+    name = clamp_str(req.get("widget"))
+    fn = WIDGETS.get(name)
+    if fn is None:
+        raise ValueError(f"unknown widget: {name or '(empty)'}")
+    data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    img = fn(data)
+    if req.get("dim") is True:
+        img = dim_image(img)
+    return encode_png(img)
+
+
+def maybe_dim(frames: list[Image.Image], dim: bool) -> list[Image.Image]:
+    return [dim_image(f) for f in frames] if dim else frames
+
+
+def blank_png() -> str:
+    return encode_png(Image.new("RGB", (SIZE, SIZE), (0, 0, 0)))
 
 
 def encode_png(img: Image.Image) -> str:
@@ -296,6 +464,15 @@ def clamp_elapsed(value: object) -> int:
 
 
 def render_request(req: dict) -> str:
+    kind = clamp_str(req.get("kind"))
+    if kind == "blank":
+        return blank_png()
+    if kind == "widget":
+        return render_widget(req)
+    tool = clamp_str(req.get("tool"))
+    if tool not in TOOL_TAGS:
+        tool = ""
+    dim = req.get("dim") is True
     state = clamp_str(req.get("state"))
     if state not in STATES:
         raise ValueError(f"unknown state: {state or '(empty)'}")
@@ -308,27 +485,27 @@ def render_request(req: dict) -> str:
     if state == "thinking":
         frame_ms = THINKING_URGENT_FRAME_MS if urgent else THINKING_FRAME_MS
         dim_bar = DIM_BAR["thinking_urgent"] if urgent else DIM_BAR["thinking"]
-        bright = draw_card(state, title, elapsed, detail)
-        dim = draw_card(
+        bright = draw_card(state, title, elapsed, detail, tool=tool)
+        dim_frame = draw_card(
             state, title, elapsed, detail,
-            bar_override=dim_bar, dim_body=True,
+            bar_override=dim_bar, dim_body=True, tool=tool,
         )
-        return encode_gif([bright, dim], [frame_ms, frame_ms])
+        return encode_gif(maybe_dim([bright, dim_frame], dim), [frame_ms, frame_ms])
 
     if state == "needs_input":
-        on = draw_card(state, title, elapsed, detail)
+        on = draw_card(state, title, elapsed, detail, tool=tool)
         off = draw_card(
             state, title, elapsed, detail,
-            bar_override=DIM_BAR["needs_input"], dim_body=True,
+            bar_override=DIM_BAR["needs_input"], dim_body=True, tool=tool,
         )
-        return encode_gif([on, off], [NEEDS_INPUT_FRAME_MS, NEEDS_INPUT_FRAME_MS])
+        return encode_gif(maybe_dim([on, off], dim), [NEEDS_INPUT_FRAME_MS, NEEDS_INPUT_FRAME_MS])
 
     if state == "done" and frames_hint == "pop":
-        pop = draw_card(state, title, elapsed, detail, pop_check=True)
-        rest = draw_card(state, title, elapsed, detail)
-        return encode_gif([pop, rest], [POP_FRAME_MS, POP_REST_MS])
+        pop = draw_card(state, title, elapsed, detail, pop_check=True, tool=tool)
+        rest = draw_card(state, title, elapsed, detail, tool=tool)
+        return encode_gif(maybe_dim([pop, rest], dim), [POP_FRAME_MS, POP_REST_MS])
 
-    return encode_png(draw_card(state, title, elapsed, detail))
+    return encode_png(maybe_dim([draw_card(state, title, elapsed, detail, tool=tool)], dim)[0])
 
 
 def respond(line: str) -> None:

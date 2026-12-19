@@ -153,6 +153,7 @@ function buildContentKey({
   detail,
   pop,
   urgent,
+  dim,
 }) {
   return [
     String(tool || ""),
@@ -163,6 +164,7 @@ function buildContentKey({
     String(detail || ""),
     pop ? "pop" : "",
     urgent ? "urgent" : "",
+    dim ? "dim" : "",
   ].join(KEY_SEP);
 }
 
@@ -216,9 +218,11 @@ function buildCardItem(meta, format, b64) {
   return { ...base, type: 1, data: b64 };
 }
 
+const CARD_TOOLS = new Set(["claude", "codex", "cursor", "gemini"]);
+
 /** Build the renderer request payload for a lane. */
-function buildRenderRequest({ state, title, elapsedMin, detail, pop, urgent }) {
-  return {
+function buildRenderRequest({ state, title, elapsedMin, detail, pop, urgent, tool, dim }) {
+  const req = {
     state: String(state || ""),
     title: String(title || ""),
     elapsed: Number.isFinite(elapsedMin) ? elapsedMin : 0,
@@ -226,6 +230,78 @@ function buildRenderRequest({ state, title, elapsedMin, detail, pop, urgent }) {
     frames: pop ? "pop" : "",
     urgent: urgent === true,
   };
+  if (CARD_TOOLS.has(tool)) req.tool = tool; // mixed board: tool name tag
+  if (dim === true) req.dim = true; // night mode
+  return req;
+}
+
+function count(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function meterRow(label, m) {
+  if (!m || typeof m !== "object") return null;
+  if (m.reset === true) return { label, reset: true };
+  const pct = Number(m.pct);
+  if (!Number.isFinite(pct)) return null;
+  return { label, pct: Math.max(0, Math.min(100, Math.round(pct))) };
+}
+
+/**
+ * What a live gauge key shows, from one /board payload. Pure.
+ *   → { data, dim? }  render it (dim at night)
+ *   → { off: true }   key dark (night, nothing to report)
+ *   → null            unknown widget / no board yet
+ * Night rule: a gauge stays lit (dimmed) only when it is reporting a problem.
+ */
+function widgetView(widget, board, night) {
+  if (!board || typeof board !== "object") return null;
+  if (widget === "inbox") {
+    const ib = board.inbox || {};
+    const needs = count(ib.needsInput);
+    const err = count(ib.error);
+    const done = count(ib.done);
+    const next = ib.next && typeof ib.next === "object" ? ib.next : null;
+    const data = {
+      count: count(ib.count),
+      severity: needs ? "needs_input" : err ? "error" : done ? "done" : "",
+      tool: next && CARD_TOOLS.has(next.tool) ? next.tool : "",
+      title: next && typeof next.title === "string" ? next.title : "",
+    };
+    if (night) return needs + err > 0 ? { data, dim: true } : { off: true };
+    return { data };
+  }
+  if (widget === "fuel") {
+    if (night) return { off: true };
+    const f = board.fuel || {};
+    const rows = [
+      meterRow("Codex 5h", f.codex && f.codex.fiveHour),
+      meterRow("Codex week", f.codex && f.codex.week),
+      meterRow("Claude ctx", f.claude && f.claude.context),
+      meterRow("Codex ctx", f.codex && f.codex.context),
+    ]
+      .filter(Boolean)
+      .slice(0, 3);
+    return { data: { rows } };
+  }
+  if (widget === "health") {
+    const h = board.health;
+    const data =
+      h && typeof h === "object"
+        ? {
+            known: true,
+            total: count(h.total),
+            failing: (Array.isArray(h.failing) ? h.failing : []).slice(0, 3).map((x) => ({
+              name: String((x && x.name) || ""),
+              reason: String((x && x.reason) || ""),
+            })),
+          }
+        : { known: false };
+    if (night) return data.failing && data.failing.length ? { data, dim: true } : { off: true };
+    return { data };
+  }
+  return null;
 }
 
 module.exports = {
@@ -247,4 +323,5 @@ module.exports = {
   parseRendererLine,
   buildCardItem,
   buildRenderRequest,
+  widgetView,
 };

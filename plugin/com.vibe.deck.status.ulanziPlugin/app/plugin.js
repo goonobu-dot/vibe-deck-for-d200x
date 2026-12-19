@@ -23,8 +23,13 @@ const THEME_DIRS = [
 const PAINT_MS = 150;
 /** Long-poll ceiling on the bridge side; the client allows a little more. */
 const DECK_WAIT_MS = 25000;
-/** On a tool switch every lane shows the tool badge this long. */
+/** On a dial tool switch the control keys show the tool badge this long. */
 const SPLASH_MS = 900;
+/** 144x144 black PNG — night mode turns keys off with it. */
+const BLANK_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAJAAAACQCAIAAABoJHXvAAAAU0lEQVR42u3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHgy85AAAUbxcDwAAAAASUVORK5CYII=";
+/** States that still light up at night (dimmed) — everything else goes dark. */
+const NIGHT_VISIBLE = new Set(["needs_input", "error"]);
 
 // Frame arithmetic lives in frames.js (single source of truth, unit-tested).
 const STATE_INDEX = frames.STATE_INDEX;
@@ -181,6 +186,10 @@ function fetchJson(url) {
 
 /** Only the four tool apps may ever be activated (no bridge-supplied names). */
 function activateApp(name) {
+  if (process.env.VIBE_DECK_NO_FOCUS === "1") {
+    log("activateApp: skipped (VIBE_DECK_NO_FOCUS)", String(name).slice(0, 40));
+    return;
+  }
   if (!verbs.isAllowedApp(name)) {
     log("activateApp: refused app not in allowlist", String(name).slice(0, 40));
     return;
@@ -193,6 +202,10 @@ function activateApp(name) {
 
 /** Fire-and-forget `open <url>` — cursor:// deep links ONLY. Never throws. */
 function openUrl(url) {
+  if (process.env.VIBE_DECK_NO_FOCUS === "1") {
+    log("openUrl: skipped (VIBE_DECK_NO_FOCUS)");
+    return;
+  }
   if (!lanecards.isAllowedOpenUrl(url)) {
     log("openUrl: refused url (only cursor:// allowed)", String(url).slice(0, 40));
     return;
@@ -252,6 +265,11 @@ function readJson(file, fallback) {
 let activeTool = "claude";
 let deckSeq = 0;
 let splashUntil = 0;
+let splashToken = 0;
+/** Night mode (from /board): only what needs the operator stays lit, dimmed. */
+let nightOn = false;
+/** Latest /board payload — lanes, inbox, fuel, health, night. */
+let board = null;
 
 /** base64 of a theme icon, cached per tool/id. "" when missing. */
 const iconCache = new Map();
@@ -273,39 +291,67 @@ function themeIconB64(tool, id) {
   return data;
 }
 
-/** Paint a control key (verb / zone key / Tool key) with the active tool's icon. */
+/**
+ * Paint a control key (verb / zone key / Tool key) with the active tool's
+ * icon. Live gauges (widgets) are painted by paintWidgets instead; at night
+ * every control key is off.
+ */
 function paintKeyIcon(meta) {
+  if (meta.kind === "widget") {
+    lastWidgetKey.delete(meta.actionid); // force a redraw on the next paint
+    return;
+  }
+  if (nightOn) {
+    client.setState([lanecards.buildCardItem(meta, "png", BLANK_PNG)]);
+    return;
+  }
   const id = meta.kind === "tool" ? "badge" : verbs.iconForKey(meta.param, activeTool);
   const data = themeIconB64(activeTool, id);
   if (!data) return;
   client.setState([lanecards.buildCardItem(meta, "png", data)]);
 }
 
-/** Every lane shows the new tool's badge for SPLASH_MS — unmistakable feedback. */
-function paintSplash() {
-  const data = themeIconB64(activeTool, "badge");
-  if (!data) return;
-  const items = [];
-  for (const meta of keys.values()) {
-    items.push(lanecards.buildCardItem(meta, "png", data));
-  }
-  if (items.length) client.setState(items);
+function controlKeys() {
+  return [...verbKeys.values()].filter((m) => m.kind !== "widget");
 }
 
-function applyTool(tool, why) {
+/**
+ * Dial switch feedback: the control keys show the new tool's badge for
+ * SPLASH_MS, then its icons. Lanes are untouched — they show every tool.
+ */
+function paintSplash() {
+  const data = themeIconB64(activeTool, "badge");
+  if (!data) return false;
+  const items = controlKeys().map((meta) => lanecards.buildCardItem(meta, "png", data));
+  if (items.length) client.setState(items);
+  return items.length > 0;
+}
+
+function repaintControls() {
+  for (const meta of verbKeys.values()) paintKeyIcon(meta);
+}
+
+/**
+ * `quiet`: the operator picked a session (lane / Inbox press) and the
+ * controls simply follow it — no splash, just the new tool's icons.
+ */
+function applyTool(tool, why, quiet = false) {
   if (!verbs.isValidTool(tool) || tool === activeTool) return;
   const prev = activeTool;
   activeTool = tool;
-  for (const meta of keys.values()) meta.tool = tool;
   for (const meta of verbKeys.values()) meta.tool = tool;
-  // Lanes must redraw from scratch for the new tool's sessions.
-  lastKeyState.clear();
-  resetCardState();
   armedSent.clear();
-  splashUntil = Date.now() + SPLASH_MS;
-  paintSplash();
-  for (const meta of verbKeys.values()) paintKeyIcon(meta);
-  log("tool switch", prev, "->", tool, why || "");
+  const token = ++splashToken;
+  if (!quiet && !nightOn && paintSplash()) {
+    splashUntil = Date.now() + SPLASH_MS;
+    setTimeout(() => {
+      if (token === splashToken) repaintControls();
+    }, SPLASH_MS);
+  } else {
+    splashUntil = 0;
+    repaintControls();
+  }
+  log("tool switch", prev, "->", tool, why || "", quiet ? "(quiet)" : "");
 }
 
 /** Serialized dial gestures (bounded: a fast spin never piles up). */
@@ -342,7 +388,7 @@ async function drainDials() {
 
 function handleDeckEvent(ev) {
   if (!ev || typeof ev !== "object") return;
-  if (ev.type === "tool") applyTool(ev.tool, "(bridge)");
+  if (ev.type === "tool") applyTool(ev.tool, "(bridge)", ev.quiet === true);
   else if (ev.type === "dial") enqueueDial(String(ev.action || ""));
 }
 
@@ -396,12 +442,12 @@ const lastCardKey = new Map();
 const cardActive = new Set();
 /** Registered verb keys (guard-blocked flash targets). @type {Map<string, any>} */
 const verbKeys = new Map();
-/** 機能1a — レーン押下（既読）時刻 per session. @type {Map<string, number>} */
-const ackAt = new Map();
 /** OFFLINE カード用に保持する最後の正常タイトル per agent key. @type {Map<string, string>} */
 const lastTitle = new Map();
-/** 機能2 — ツールごとの最新 /status agents スナップショット. @type {Map<string, any[]>} */
-const lastAgents = new Map();
+/** Latest board lanes (slot → session) — lane press resolves its session here. */
+let lastLanes = [];
+/** Last widget content key per widget actionid (差分レンダの基準). */
+const lastWidgetKey = new Map();
 /** bridge fetch の連続全滅パス数（成功で 0 リセット）. */
 let bridgeFailStreak = 0;
 let paintInFlight = false;
@@ -413,12 +459,11 @@ function sessionKey(tool, agent, slot) {
   return `${tool}\u001f${id}`;
 }
 
-/** Drop session bookkeeping for sessions that left the board of `tool`. */
-function pruneSessions(tool, liveKeys) {
-  const prefix = `${tool}\u001f`;
-  for (const map of [lastLogicalState, doneAt, stateSince, ackAt]) {
+/** Drop session bookkeeping for sessions that left the board. */
+function pruneSessions(liveKeys) {
+  for (const map of [lastLogicalState, doneAt, stateSince]) {
     for (const k of map.keys()) {
-      if (k.startsWith(prefix) && !liveKeys.has(k)) map.delete(k);
+      if (!liveKeys.has(k)) map.delete(k);
     }
   }
 }
@@ -449,7 +494,12 @@ function rememberVerbKey(actionid, msg, param) {
     uuid,
     device: msg.device,
     controller: msg.controller,
-    kind: String(uuid).includes("dial.tool") ? "tool" : "key",
+    kind: String(uuid).includes("dial.tool")
+      ? "tool"
+      : typeof param.widget === "string" && param.widget
+        ? "widget"
+        : "key",
+    widget: typeof param.widget === "string" ? param.widget : "",
     param,
     verb: String(param.verb || param.Verb || "").toLowerCase(),
     tool: activeTool,
@@ -762,16 +812,26 @@ async function paintToolFrames(tool, lanes, now) {
 }
 
 /**
- * Phase B card painting for one tool. Re-renders a lane only when its
- * content key (tool|slot|state|title|elapsed-min|detail|pop) changed; any
- * render failure degrades that lane to Phase A frames for this pass.
+ * Phase B card painting for the mixed board. Re-renders a lane only when its
+ * content key changed; any render failure degrades that lane to Phase A
+ * frames for this pass. At night a lane that does not need the operator is
+ * switched off; one that does is drawn dimmed.
  */
-async function paintToolCards(tool, lanes, now) {
+async function paintLaneCards(lanes, now) {
   for (const { meta, agent, logical, sk } of lanes) {
     if (!lanecards.isRenderableState(logical)) {
       paintFrameFallback(meta, logical, now, sk);
       continue;
     }
+    if (nightOn && !NIGHT_VISIBLE.has(logical)) {
+      if (lastCardKey.get(meta.actionid) === "night-off") continue;
+      client.setState([lanecards.buildCardItem(meta, "png", BLANK_PNG)]);
+      lastCardKey.set(meta.actionid, "night-off");
+      cardActive.add(meta.actionid);
+      lastKeyState.delete(meta.actionid);
+      continue;
+    }
+    const tool = typeof agent.tool === "string" ? agent.tool : "";
     const title = typeof agent.title === "string" ? agent.title : "";
     const detail = typeof agent.detail === "string" ? agent.detail : "";
     const pop = lanecards.wantsPop(logical, now, doneAt.get(sk));
@@ -788,6 +848,7 @@ async function paintToolCards(tool, lanes, now) {
       detail,
       pop,
       urgent,
+      dim: nightOn,
     });
     if (lastCardKey.get(meta.actionid) === contentKey) continue;
 
@@ -799,6 +860,8 @@ async function paintToolCards(tool, lanes, now) {
         detail,
         pop,
         urgent,
+        tool,
+        dim: nightOn,
       }),
     );
     const parsed =
@@ -816,8 +879,6 @@ async function paintToolCards(tool, lanes, now) {
     // The card owns the tile now — drop the frame diff so a later fallback
     // (or blink) is guaranteed to repaint instead of assuming its old frame.
     lastKeyState.delete(meta.actionid);
-    // No per-render log: lane-state changes are logged by logLaneStates();
-    // elapsed-minute / pop re-renders are not state changes.
   }
 }
 
@@ -826,18 +887,17 @@ async function paintToolCards(tool, lanes, now) {
  * ものを維持。レンダラが死んでいれば Phase A フォールバック（empty 灰）に
  * 落ちる — bridge 不達とレンダラ死亡は独立に起こるため両対応。
  */
-async function paintToolOffline(tool, now) {
+async function paintOffline(now) {
   const useCards = !needsEmptyFlash && laneRenderer.available();
   const sent = [];
   for (const meta of keys.values()) {
-    if (meta.tool !== tool) continue;
     if (!useCards) {
       paintFrameFallback(meta, "offline", now);
       continue;
     }
     const title = lastTitle.get(meta.actionid) || "";
     const contentKey = lanecards.buildContentKey({
-      tool,
+      tool: "",
       slot: meta.slot,
       state: "offline",
       title,
@@ -872,120 +932,146 @@ async function paintToolOffline(tool, now) {
     lastKeyState.delete(meta.actionid);
     sent.push(String(meta.slot));
   }
-  if (sent.length) logChanged(`painted offline ${tool}`, sent.join(" "));
+  if (sent.length) logChanged("painted offline", sent.join(" "));
 }
 
-/** One log line per tool, only when some lane's logical state actually changed. */
-function logLaneStates(tool, lanes) {
+/** One log line, only when some lane's logical state actually changed. */
+function logLaneStates(lanes) {
   const sig = [...lanes]
     .sort((a, b) => a.meta.slot - b.meta.slot)
-    .map((l) => `${l.meta.slot}:${l.logical}`)
+    .map((l) => `${l.meta.slot}:${l.agent.tool || "-"}/${l.logical}`)
     .join(" ");
-  logChanged(`lane states ${tool}`, sig);
+  logChanged("lane states", sig);
+}
+
+/** Night on/off: control keys go dark or get their icons back. */
+function setNight(on) {
+  if (on === nightOn) return;
+  nightOn = on;
+  armedSent.clear();
+  // Lanes and gauges re-render with the new look on this very pass.
+  resetCardState();
+  lastWidgetKey.clear();
+  repaintControls();
+  log("night", on ? "on" : "off", board?.night?.reason || "");
+}
+
+/**
+ * Live gauges on Page 1: Inbox (what needs you), Fuel (plan / context room),
+ * Health (background jobs). Painted from /board, diffed by content.
+ */
+async function paintWidgets(b) {
+  for (const meta of verbKeys.values()) {
+    if (meta.kind !== "widget") continue;
+    const view = lanecards.widgetView(meta.widget, b, nightOn);
+    if (!view) continue;
+    const key = JSON.stringify(view);
+    if (lastWidgetKey.get(meta.actionid) === key) continue;
+    if (view.off) {
+      client.setState([lanecards.buildCardItem(meta, "png", BLANK_PNG)]);
+      lastWidgetKey.set(meta.actionid, key);
+      logChanged(`widget ${meta.widget}`, "off (night)");
+      continue;
+    }
+    const reply = await laneRenderer.request({
+      kind: "widget",
+      widget: meta.widget,
+      data: view.data,
+      dim: view.dim === true,
+    });
+    const parsed =
+      reply === null
+        ? { ok: false, error: "renderer unavailable" }
+        : lanecards.parseRendererLine(reply);
+    if (!parsed.ok) {
+      logChanged(`widget render failed ${meta.widget}`, parsed.error);
+      continue; // keep the static icon; retry next pass
+    }
+    client.setState([lanecards.buildCardItem(meta, parsed.format, parsed.data)]);
+    lastWidgetKey.set(meta.actionid, key);
+    logChanged(`widget ${meta.widget}`, key.slice(0, 160));
+  }
 }
 
 async function paint() {
-  if (!keys.size || paintInFlight) return;
-  if (Date.now() < splashUntil) return; // tool badge splash owns the lanes
+  if ((!keys.size && !verbKeys.size) || paintInFlight) return;
   paintInFlight = true;
   try {
-    const tools = new Set([...keys.values()].map((k) => k.tool));
-    let successCount = 0;
-    let failureCount = 0;
-    for (const tool of tools) {
-      let status = null;
-      try {
-        status = await fetchJson(
-          `${BRIDGE}/status?tool=${encodeURIComponent(tool)}`,
-        );
-        successCount += 1;
-      } catch (err) {
-        failureCount += 1;
-        logChanged("bridge fetch failed", String(err)); // not every 150ms tick
-      }
-      const now = Date.now();
-      if (!status) {
-        // 3回連続で全滅したら OFFLINE 表示（復帰時は state 差分で自動再描画）。
-        if (lanecards.isBridgeOffline(bridgeFailStreak)) {
-          await paintToolOffline(tool, now);
-        }
-        continue;
-      }
-      bridgeFailStreak = 0;
-      lastLogged.delete("bridge fetch failed");
-      const agents = status.agents || [];
-      // 機能2: レーン押下時の focusAction 解決用に最新スナップショットを保持。
-      lastAgents.set(tool, agents);
-      /** @type {{ meta: any, agent: any, logical: string, sk: string }[]} */
-      const lanes = [];
-      const liveSessions = new Set();
-      for (const meta of keys.values()) {
-        if (meta.tool !== tool) continue;
-        const agent = agents.find((a) => a.slot === meta.slot) || {
-          state: "empty",
-        };
-        const bridgeState =
-          typeof agent.state === "string" ? agent.state : "empty";
-        const sk = sessionKey(tool, agent, meta.slot);
-        liveSessions.add(sk);
-        const prevLogical = lastLogicalState.get(sk);
-        // Track when the SESSION entered its current state (経過時間の起点).
-        // done→done_old は表示上の変換なので起点はブリッジ状態で数える。
-        if (bridgeState !== prevLogical) {
-          stateSince.set(sk, now);
-        }
-        // Track the moment a session ENTERS done — drives the pop frame/GIF.
-        if (bridgeState === "done" && prevLogical !== "done") {
-          doneAt.set(sk, now);
-        } else if (bridgeState !== "done") {
-          doneAt.delete(sk);
-        }
-        lastLogicalState.set(sk, bridgeState);
-        if (typeof agent.title === "string" && agent.title) {
-          lastTitle.set(meta.actionid, agent.title);
-        }
-        // 機能1a: 既読(ack)・90秒経過を織り込んだ表示上の状態に変換。
-        const logical = lanecards.effectiveLaneState({
-          state: bridgeState,
-          updatedAt: Number(agent.updatedAt),
-          ackAt: ackAt.get(sk),
-          nowMs: now,
-        });
-        lanes.push({ meta, agent, logical, sk });
-      }
-      pruneSessions(tool, liveSessions);
-      if (!lanes.length) continue;
+    let b = null;
+    try {
+      b = await fetchJson(`${BRIDGE}/board`);
+    } catch (err) {
+      logChanged("bridge fetch failed", String(err)); // not every 150ms tick
+    }
+    const now = Date.now();
+    if (!b || !Array.isArray(b.lanes)) {
+      bridgeFailStreak += 1;
+      // 3回連続で失敗したら OFFLINE 表示（復帰時は state 差分で自動再描画）。
+      if (lanecards.isBridgeOffline(bridgeFailStreak)) await paintOffline(now);
+      return;
+    }
+    bridgeFailStreak = 0;
+    lastLogged.delete("bridge fetch failed");
+    board = b;
+    lastLanes = b.lanes;
+    setNight(Boolean(b.night && b.night.night));
 
-      logLaneStates(tool, lanes);
+    /** @type {{ meta: any, agent: any, logical: string, sk: string }[]} */
+    const lanes = [];
+    const liveSessions = new Set();
+    for (const meta of keys.values()) {
+      const agent = b.lanes.find((a) => a && a.slot === meta.slot) || { state: "empty" };
+      const state = typeof agent.state === "string" ? agent.state : "empty";
+      const sk = sessionKey(agent.tool || "none", agent, meta.slot);
+      liveSessions.add(sk);
+      // The bridge already folded read receipts in (done → done_old / idle).
+      // Elapsed time counts from the real state change, so done_old is
+      // tracked as done.
+      const tracked = state === "done_old" ? "done" : state;
+      const prev = lastLogicalState.get(sk);
+      if (tracked !== prev) stateSince.set(sk, now);
+      if (tracked === "done" && prev !== "done") doneAt.set(sk, now);
+      else if (tracked !== "done") doneAt.delete(sk);
+      lastLogicalState.set(sk, tracked);
+      if (typeof agent.title === "string" && agent.title) {
+        lastTitle.set(meta.actionid, agent.title);
+      }
+      lanes.push({ meta, agent, logical: state, sk });
+    }
+    pruneSessions(liveSessions);
+
+    if (lanes.length && now >= splashUntil) {
+      logLaneStates(lanes);
       // Boot wave always runs on Phase A frames; cards take over next tick.
       if (!needsEmptyFlash && laneRenderer.available()) {
-        await paintToolCards(tool, lanes, now);
+        await paintLaneCards(lanes, now);
       } else {
-        await paintToolFrames(tool, lanes, now);
+        await paintToolFrames("board", lanes, now);
       }
-      paintArmedVerbs(tool, lanes, now);
     }
-    if (successCount === 0 && failureCount > 0) {
-      bridgeFailStreak += 1;
-    }
+    if (laneRenderer.available()) await paintWidgets(b);
+    paintArmedVerbs(b, now);
   } finally {
     paintInFlight = false;
   }
 }
 
 // When an approval is pending, the Accept key itself blinks orange so the
-// eye lands on the choice: Accept / Reject / Stop. State 2 = "Armed".
+// eye lands on it (Accept now lives on Page 3; Page 1's Inbox turns orange).
 const ENABLE_ARMED_BLINK = true;
 const ARMED_BLINK_MS = 500;
 const ARMED_STATE_INDEX = 2;
 const armedSent = new Map(); // verb actionid -> last sent state index
 
-function paintArmedVerbs(tool, lanes, now) {
-  if (!ENABLE_ARMED_BLINK) return;
+function paintArmedVerbs(b, now) {
+  if (!ENABLE_ARMED_BLINK || nightOn) return;
   for (const id of armedSent.keys()) {
     if (!verbKeys.has(id)) armedSent.delete(id);
   }
-  const anyInput = lanes.some((l) => l.logical === "needs_input");
+  // Only the ACTIVE tool's question arms Accept — that is where it sends.
+  const anyInput = (b.lanes || []).some(
+    (l) => l && l.state === "needs_input" && l.tool === activeTool,
+  );
   for (const meta of verbKeys.values()) {
     if (meta.verb !== "accept") continue;
     const want = anyInput
@@ -1123,6 +1209,9 @@ async function handleStepAction(step, tool, label) {
 
 /** Route a control-key press: named verb, hotkey or text — for the ACTIVE tool. */
 function handleKeyPress(param, actionid) {
+  if (typeof param?.widget === "string" && param.widget) {
+    return handleWidgetPress(param.widget);
+  }
   const tool = activeTool;
   const spec = verbs.resolveKeySpec(param, tool);
   const label = String(param?.name || param?.verb || param?.icon || "key");
@@ -1217,6 +1306,7 @@ client.on("run", async (msg) => {
   if (a.includes("refresh")) {
     lastKeyState.clear();
     resetCardState();
+    lastWidgetKey.clear();
     needsEmptyFlash = true;
     for (const meta of verbKeys.values()) paintKeyIcon(meta);
     await paint();
@@ -1227,40 +1317,85 @@ client.on("run", async (msg) => {
   }
 });
 
+/** Focus one session: cursor:// deep link, its app, or the tool's app. */
+function focusSession(tool, focus) {
+  if (focus?.kind === "open_url") {
+    openUrl(focus.payload);
+    return `open_url ${focus.payload}`;
+  }
+  if (focus?.kind === "activate_app") {
+    activateApp(focus.payload);
+    return `activate ${focus.payload}`;
+  }
+  const app = verbs.appForTool(tool) || verbs.appForTool(activeTool);
+  if (app) activateApp(app);
+  return `activate fallback ${app}`;
+}
+
 /**
- * レーン（agent キー）押下: 既読処理（機能1a）と焦点実行（機能2）を同時に行う。
- * focusAction は最新 /status スナップショットから解決し、
- * open_url → `open <url>`、activate_app → 従来どおり、解決不能 → ツール既定アプリ。
+ * The operator picked a session (lane or Inbox): mark it read, point the
+ * control keys at its tool (quietly — no splash), bring it to the front.
+ */
+function selectSession(item, focus, why) {
+  const tool = item && item.tool;
+  if (!verbs.isValidTool(tool)) return false;
+  const q = `tool=${encodeURIComponent(tool)}&id=${encodeURIComponent(String(item.id || ""))}`;
+  requestJson(`${BRIDGE}/ack?${q}`, "POST").catch((err) =>
+    log("ack failed", String(err)),
+  );
+  if (tool !== activeTool) {
+    applyTool(tool, why, true); // repaint now; the bridge echo is a no-op
+    requestJson(`${BRIDGE}/tool/set?tool=${encodeURIComponent(tool)}&quiet=1`, "POST").catch(
+      (err) => log("tool set failed", String(err)),
+    );
+  }
+  log(why, tool, String(item.state || ""), focusSession(tool, focus));
+  return true;
+}
+
+/** Widget keys: Inbox jumps to the next thing that needs you; Health rechecks. */
+async function handleWidgetPress(widget) {
+  if (widget === "inbox") {
+    const next = board?.inbox?.next;
+    if (!next) {
+      log("inbox press: nothing waiting");
+      return;
+    }
+    // Validate the focus target exactly like a lane's (allowlisted apps / cursor://).
+    const focus = lanecards.resolveFocusAction(
+      [{ slot: 1, focusAction: next.focusAction }],
+      1,
+    );
+    selectSession(next, focus, "inbox press");
+    return;
+  }
+  if (widget === "health") {
+    requestJson(`${BRIDGE}/health/recheck`, "POST").catch((err) =>
+      log("health recheck failed", String(err)),
+    );
+    log("health press: recheck");
+    return;
+  }
+  log("widget press: no action", widget);
+}
+
+/**
+ * レーン（agent キー）押下: そのセッションを既読にし、操作キーの宛先を
+ * そのツールに切り替え（スプラッシュなし）、前面化する。空きレーンは
+ * 今のツールのアプリを前面化するだけ。
  */
 function handleAgentPress(msg, param) {
   const actionid = String(
     msg.actionid || msg.ActionID || param.actionid || "",
   );
   const meta = actionid ? keys.get(actionid) : undefined;
-  const laneTool = activeTool;
   const slot = meta?.slot ?? Number(param.slot || param.Slot || 0);
-  // 既読は「押された時点でそのレーンにいるセッション」のみ（セッション単位）。
-  const pressed = (lastAgents.get(laneTool) || []).find(
-    (a) => a && Number(a.slot) === Number(slot),
-  );
-  if (pressed) {
-    ackAt.set(sessionKey(laneTool, pressed, slot), Date.now());
-  }
-  const focus = lanecards.resolveFocusAction(lastAgents.get(laneTool), slot);
-  if (focus?.kind === "open_url") {
-    openUrl(focus.payload);
-    log("agent press: open_url", `slot=${slot}`, focus.payload);
+  const lane = (lastLanes || []).find((a) => a && Number(a.slot) === Number(slot));
+  if (lane && lane.tool) {
+    selectSession(lane, lanecards.resolveFocusAction(lastLanes, slot), `agent press slot=${slot}`);
     return;
   }
-  if (focus?.kind === "activate_app") {
-    activateApp(focus.payload);
-    log("agent press: activate", `slot=${slot}`, focus.payload);
-    return;
-  }
-  // フォールバック: 従来のツール→アプリ前面化。
-  const app = verbs.appForTool(laneTool) || "Cursor";
-  activateApp(app);
-  log("agent press: activate fallback", `slot=${slot}`, app);
+  log("agent press: empty lane", `slot=${slot}`, focusSession(activeTool, null));
 }
 
 const host = process.argv[2] || "127.0.0.1";

@@ -6,7 +6,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.join(here, "..", "app", "plugin.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test("plugin: log only on state change, instant tool switch over /deck/wait, guard blocks on non-ok bridge", async () => {
+test("plugin: mixed board, log only on state change, quiet lane select, night mode, instant tool switch, guard blocks on non-ok bridge", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibe-plugin-"));
   fs.mkdirSync(path.join(home, "Library/Logs"), { recursive: true });
   const logFile = path.join(home, "Library/Logs/vibe-deck-plugin.log");
@@ -24,6 +24,9 @@ test("plugin: log only on state change, instant tool switch over /deck/wait, gua
   let bridgeMode = "ok"; // "ok" | "degraded"
   let agentState = "thinking";
   const statusTools = [];
+  const posts = [];
+  let night = false;
+  const LANE_TOOLS = ["claude", "codex", "cursor", "gemini", null];
   let deck = { tool: "claude", seq: 1, events: [] };
   const deckWaiters = [];
   const pushTool = (tool) => {
@@ -52,6 +55,39 @@ test("plugin: log only on state change, instant tool switch over /deck/wait, gua
           })),
         }),
       );
+      return;
+    }
+    if (url.pathname === "/board") {
+      const now = Date.now();
+      res.end(
+        JSON.stringify({
+          tool: deck.tool,
+          lanes: LANE_TOOLS.map((tool, i) => ({
+            slot: i + 1,
+            tool,
+            id: tool ? `sess-${i + 1}` : `ready-${i + 1}`,
+            title: tool ? `S${i + 1}` : "",
+            state: !tool ? "empty" : i === 0 ? agentState : "idle",
+            updatedAt: now,
+          })),
+          inbox: {
+            count: agentState === "needs_input" ? 1 : 0,
+            needsInput: agentState === "needs_input" ? 1 : 0,
+            error: 0,
+            done: 0,
+            next: agentState === "needs_input" ? { tool: "claude", id: "sess-1", title: "S1", state: "needs_input" } : null,
+          },
+          fuel: { codex: { at: now, fiveHour: { pct: 40 } } },
+          health: { ok: true, total: 2, failing: [] },
+          night: { night, reason: night ? "manual" : "day" },
+          updatedAt: now,
+        }),
+      );
+      return;
+    }
+    if (req.method === "POST") posts.push(url.pathname + url.search);
+    if (url.pathname === "/ack" || url.pathname === "/tool/set") {
+      res.end(JSON.stringify({ ok: true }));
       return;
     }
     if (url.pathname === "/deck") {
@@ -107,10 +143,28 @@ test("plugin: log only on state change, instant tool switch over /deck/wait, gua
             cmd: "add",
             uuid: "com.vibe.deck.status.verb",
             actionid: "v1",
-            key: "0_1",
+            key: "1_1",
             param: { verb: "accept", tool: "claude" },
           }),
         );
+        ws.send(
+          JSON.stringify({
+            cmd: "add",
+            uuid: "com.vibe.deck.status.verb",
+            actionid: "w1",
+            key: "0_1",
+            param: { widget: "inbox", icon: "inbox", name: "Inbox" },
+          }),
+        );
+        ws.pressLane = (n) =>
+          ws.send(
+            JSON.stringify({
+              cmd: "run",
+              uuid: "com.vibe.deck.status.agent",
+              actionid: `a${n}`,
+              param: { slot: n },
+            }),
+          );
         ws.sendVerb = () =>
           ws.send(
             JSON.stringify({
@@ -134,12 +188,17 @@ test("plugin: log only on state change, instant tool switch over /deck/wait, gua
       HOME: home,
       VIBE_DECK_BRIDGE: `http://127.0.0.1:${bridgePort}`,
       VIBE_DECK_NO_SOUND: "1",
+      VIBE_DECK_NO_FOCUS: "1",
+      // HOME is a temp dir: keep the real per-user site-packages (Pillow).
+      PYTHONUSERBASE: execFileSync("python3", ["-m", "site", "--user-base"]).toString().trim(),
     },
     stdio: "ignore",
   });
   const lines = () =>
     fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8").split("\n").filter(Boolean) : [];
-  const laneStateLines = () => lines().filter((l) => l.includes("lane states claude"));
+  const laneStateLines = () => lines().filter((l) => l.includes("lane states"));
+  const painted = (id, pred = () => true) =>
+    states.some((m) => (m.param?.statelist || []).some((i) => i.actionid === id && pred(i)));
 
   try {
     await sleep(3500);
@@ -154,16 +213,44 @@ test("plugin: log only on state change, instant tool switch over /deck/wait, gua
       "verb key painted with a theme icon",
     );
 
-    // tool switch arrives by long-poll and re-targets the lanes at once
+    // lanes show every tool: the log names each lane's tool
+    assert.ok(laneStateLines()[0].includes("2:codex/idle"), laneStateLines()[0]);
+    // live gauge painted by the renderer (type 1 PNG)
+    assert.ok(painted("w1", (i) => i.type === 1 && i.data.length > 500), "inbox gauge painted\n" + lines().join("\n"));
+
+    // tool switch arrives by long-poll and re-targets the control keys at once
     const t0 = Date.now();
     pushTool("codex");
     await sleep(1600);
     const sw = lines().find((l) => l.includes("tool switch claude -> codex"));
     assert.ok(sw, lines().join("\n"));
     assert.ok(Date.parse(sw.slice(1, 25)) - t0 < 500, "switch landed within 500ms");
-    assert.ok(statusTools.includes("codex"), "lanes now poll codex sessions");
+    assert.ok(!statusTools.length, "lanes come from /board, not per-tool /status");
     pushTool("claude");
     await sleep(1200);
+
+    // pressing a lane selects that session: ack + quiet tool switch
+    wss.ws.pressLane(3); // cursor lane
+    await sleep(600);
+    assert.ok(posts.some((p) => p.startsWith("/ack?tool=cursor&id=sess-3")), posts.join(" "));
+    assert.ok(posts.includes("/tool/set?tool=cursor&quiet=1"), posts.join(" "));
+    assert.ok(lines().some((l) => l.includes("tool switch claude -> cursor") && l.includes("(quiet)")));
+    deck.tool = "cursor";
+    pushTool("claude");
+    await sleep(800);
+
+    // night: control keys go dark (black PNG), then come back
+    const before = states.length;
+    night = true;
+    await sleep(800);
+    assert.ok(lines().some((l) => l.includes("night on")), lines().join("\n"));
+    const darkV1 = states
+      .slice(before)
+      .some((m) => (m.param?.statelist || []).some((i) => i.actionid === "v1" && i.data && i.data.length < 200));
+    assert.ok(darkV1, "accept key switched off at night");
+    night = false;
+    await sleep(800);
+    assert.ok(lines().some((l) => l.includes("night off")));
 
     // a real state change adds exactly one more line
     agentState = "needs_input";

@@ -29,6 +29,17 @@ import {
 } from "./deck.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { applyEvents, recordEvent } from "./events.js";
+import {
+  ackSession,
+  assignMixedLanes,
+  type BoardEntry,
+  buildInbox,
+  pruneAcks,
+} from "./board.js";
+import { getFuel } from "./fuel.js";
+import { getHealth, invalidateHealth } from "./health.js";
+import { getNight, setNightMode } from "./night.js";
+import { getActiveTool } from "./deck.js";
 
 const TOOLS = new Set<ToolId>(["claude", "codex", "cursor", "gemini"]);
 /** Background refresh cadence: keeps /status a pure cache read. */
@@ -51,6 +62,8 @@ const FIRST_COLLECT_WAIT_MS = 1500;
  * this server never grants. */
 export const GUARD_HEADER = "x-vibe-deck";
 const SESSION_RE = /^[A-Za-z0-9-]{1,128}$/;
+/** Board ids can be transcript paths; they are only ever compared, never used. */
+const BOARD_ID_MAX = 1024;
 
 const lastGood = new Map<ToolId, StatusPayload>();
 /** Last raw adapter output per tool, so a hook event can be re-applied
@@ -258,6 +271,53 @@ export function startRefreshLoop(): ReturnType<typeof setInterval> {
   return timer;
 }
 
+// --- Mixed board (all tools on one row) ---------------------------------------
+
+/** Every tool's sessions after hook events, flattened for the mixed board. */
+export function boardEntries(): BoardEntry[] {
+  const out: BoardEntry[] = [];
+  for (const tool of TOOLS) {
+    const raw =
+      process.env.VIBE_DECK_DEMO === "1"
+        ? { agents: demoAgents(tool).agents }
+        : lastRaw.get(tool);
+    if (!raw) continue;
+    const copy = raw.agents.map((a) => ({ ...a }));
+    applyEvents(tool, copy);
+    for (const a of copy) {
+      out.push({
+        tool,
+        id: a.id,
+        title: a.title,
+        state: a.state,
+        updatedAt: a.updatedAt,
+        ...(a.focusAction ? { focusAction: a.focusAction } : {}),
+        ...(a.detail ? { detail: a.detail } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+export function buildBoard(now: number = Date.now()) {
+  const entries = boardEntries();
+  pruneAcks(entries);
+  const degraded = [...TOOLS].filter((t) => {
+    const p = lastGood.get(t);
+    return !p || p.bridge !== "ok";
+  });
+  return {
+    tool: getActiveTool(),
+    lanes: assignMixedLanes(entries, now),
+    inbox: buildInbox(entries, now),
+    fuel: getFuel(),
+    health: getHealth(),
+    night: getNight(),
+    degraded,
+    updatedAt: now,
+  };
+}
+
 // --- HTTP surface -----------------------------------------------------------
 
 type Route = { methods: string[]; mutating: boolean };
@@ -269,6 +329,10 @@ const ROUTES: Record<string, Route> = {
   "/": { methods: ["GET"], mutating: false },
   "/deck": { methods: ["GET"], mutating: false },
   "/deck/wait": { methods: ["GET"], mutating: false },
+  "/board": { methods: ["GET"], mutating: false },
+  "/ack": { methods: ["POST"], mutating: true },
+  "/night": { methods: ["POST"], mutating: true },
+  "/health/recheck": { methods: ["POST"], mutating: true },
   "/event": { methods: ["POST"], mutating: true },
   "/invalidate": { methods: ["POST"], mutating: true },
   "/tool/next": { methods: ["POST"], mutating: true },
@@ -375,9 +439,48 @@ export function startServer(port: number): Server {
             sendJson(res, 400, { error: "bad_tool" });
             return;
           }
-          sendJson(res, 200, { ok: true, tool: setActiveTool(tool) });
+          const quiet = url.searchParams.get("quiet") === "1";
+          sendJson(res, 200, { ok: true, tool: setActiveTool(tool, { quiet }) });
           return;
         }
+        case "/board":
+          sendJson(res, 200, buildBoard());
+          return;
+        case "/ack": {
+          const tool = url.searchParams.get("tool");
+          const id = url.searchParams.get("id") || "";
+          if (!isDeckTool(tool)) {
+            sendJson(res, 400, { error: "bad_tool" });
+            return;
+          }
+          if (!id || id.length > BOARD_ID_MAX) {
+            sendJson(res, 400, { error: "bad_id" });
+            return;
+          }
+          // Only sessions the bridge actually knows can be marked read.
+          if (!boardEntries().some((e) => e.tool === tool && e.id === id)) {
+            sendJson(res, 404, { error: "unknown_session" });
+            return;
+          }
+          ackSession(tool, id);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        case "/night": {
+          const mode = url.searchParams.get("mode");
+          if (mode !== "on" && mode !== "off" && mode !== "auto") {
+            sendJson(res, 400, { error: "bad_mode" });
+            return;
+          }
+          setNightMode(mode);
+          sendJson(res, 200, { ok: true, ...getNight() });
+          return;
+        }
+        case "/health/recheck":
+          invalidateHealth();
+          getHealth();
+          sendJson(res, 200, { ok: true });
+          return;
         case "/deck":
           sendJson(res, 200, snapshot());
           return;
@@ -397,9 +500,13 @@ export function startServer(port: number): Server {
               "GET /status?tool=codex|claude|cursor|gemini",
               "POST /event (X-Vibe-Deck: 1)",
               "GET /deck",
+              "GET /board",
+              "POST /ack?tool=<tool>&id=<session> (X-Vibe-Deck: 1)",
+              "POST /night?mode=on|off|auto (X-Vibe-Deck: 1)",
+              "POST /health/recheck (X-Vibe-Deck: 1)",
               "GET /deck/wait?after=<seq>",
               "POST /tool/next|prev (X-Vibe-Deck: 1)",
-              "POST /tool/set?tool=<tool> (X-Vibe-Deck: 1)",
+              "POST /tool/set?tool=<tool>[&quiet=1] (X-Vibe-Deck: 1)",
               "POST /dial/<tool_press|session_prev|session_next|session_press> (X-Vibe-Deck: 1)",
             ],
           });

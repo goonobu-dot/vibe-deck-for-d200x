@@ -184,3 +184,37 @@ test("applyEvents runs BEFORE assignSlots: hook-orange session lands on a visibl
   resetEvents();
   resetStickySlots();
 });
+
+test("GET /board: five mixed lanes, inbox, night; demo data spans tools", async () => {
+  const b = JSON.parse((await call("GET", "/board")).body);
+  assert.equal(b.lanes.length, 5);
+  assert.ok(b.inbox && typeof b.inbox.count === "number");
+  assert.equal(typeof b.night.night, "boolean");
+  assert.ok(["claude", "codex", "cursor", "gemini"].includes(b.tool));
+});
+
+test("POST /ack: guard header, validation, unknown session 404, known session 200", async () => {
+  assert.equal((await call("POST", "/ack?tool=claude&id=x")).status, 403);
+  assert.equal((await call("POST", "/ack?tool=nope&id=x", G)).status, 400);
+  assert.equal((await call("POST", "/ack?tool=claude&id=", G)).status, 400);
+  assert.equal((await call("POST", "/ack?tool=claude&id=never-seen", G)).status, 404);
+  const b = JSON.parse((await call("GET", "/board")).body);
+  const lane = b.lanes.find((l) => l.tool);
+  const r = await call("POST", `/ack?tool=${lane.tool}&id=${encodeURIComponent(lane.id)}`, G);
+  assert.equal(r.status, 200);
+});
+
+test("POST /night: on/off/auto; bad mode 400", async () => {
+  assert.equal(JSON.parse((await call("POST", "/night?mode=on", G)).body).night, true);
+  assert.equal(JSON.parse((await call("POST", "/night?mode=off", G)).body).night, false);
+  assert.equal((await call("POST", "/night?mode=dark", G)).status, 400);
+  await call("POST", "/night?mode=auto", G);
+});
+
+test("POST /tool/set?quiet=1 emits a quiet tool event", async () => {
+  resetDeck("claude");
+  await call("POST", "/tool/set?tool=codex&quiet=1", G);
+  const w = JSON.parse((await call("GET", "/deck/wait?after=0&timeout=10")).body);
+  assert.equal(w.events.at(-1).quiet, true);
+  assert.equal(w.tool, "codex");
+});
