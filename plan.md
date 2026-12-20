@@ -154,13 +154,13 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - **左ダイヤルの意味**: 選択中ツール（コントロールキーの向き先）だけを切り替える。レーンは全ツールを映すので変わらない。レーン押下・Inbox 押下も選択中ツールを変える（`POST /tool/set?quiet=1` でバッジ演出なし）。
 - **Health は読み取り専用**: ユーザー定義のコマンドは一切実行しない（launchd の状態・ログの日付・ファイルの更新時刻を読むだけ）。
 
-**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。それ以外（コントロールキー・Fuel）は黒。オンになる条件: `python3 ~/Scripts/quiet.py on` が見張り中（自動で追従）、設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。
+**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。それ以外（コントロールキー・Fuel）は黒。オンになる条件: 設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。`quiet.py` への追従は `"followQuiet": true` のときだけ（〔2026-12-20 同日改定〕当初は既定で追従していたが、quiet.py は昼の遠隔操作中も12〜24時間見張るため、朝から操作キーが黒いままになり「デッキが反応しない」と見えた）。**触れば起きる**: 夜間モード中にキーを押すと60秒だけ全キーが点く。黒かったキーの1押し目は起こすだけで何も送らない（見えないキーを誤爆させない）。灯っている質問・エラーのレーンは1押し目から動く。
 
 **設定ファイル**（任意）: `~/Library/Application Support/Vibe Deck/settings.json`（自動で再読込・再起動不要）。
 
 ```json
 {
-  "night":  { "start": "23:00", "end": "07:00", "followQuiet": true },
+  "night":  { "start": "23:00", "end": "07:00", "followQuiet": false },
   "health": [
     { "name": "Dial keys", "type": "launchd", "label": "com.vibe.deck.dialhotkeys", "expect": "running" },
     { "name": "Weekly", "type": "dated-log", "path": "~/Projects/second-brain/ledger/curation-log.md", "maxAgeDays": 14 },

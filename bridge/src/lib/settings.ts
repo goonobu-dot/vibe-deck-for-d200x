@@ -5,7 +5,7 @@
  * defaults. Re-read when the file's mtime changes — no restart needed.
  *
  * {
- *   "night":  { "start": "23:00", "end": "07:00", "followQuiet": true },
+ *   "night":  { "start": "23:00", "end": "07:00", "followQuiet": false },
  *   "health": [
  *     { "name": "Dial keys", "type": "launchd", "label": "com.vibe.deck.dialhotkeys", "expect": "running" },
  *     { "name": "Weekly", "type": "dated-log", "path": "~/x/log.md", "maxAgeDays": 14 },
@@ -52,7 +52,7 @@ export const DEFAULT_HEALTH: HealthCheck[] = [
 ];
 
 export const DEFAULT_SETTINGS: DeckSettings = {
-  night: { followQuiet: true },
+  night: { followQuiet: false },
   health: DEFAULT_HEALTH,
 };
 

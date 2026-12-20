@@ -4,7 +4,9 @@
  * On when any of:
  *   - manual override = "on"  (POST /night?mode=on; "off" forces day, "auto" clears)
  *   - `quiet.py on` is guarding (pid file ~/.quiet-mode/pid points at a live
- *     quiet.py process) and settings.night.followQuiet is not false
+ *     quiet.py process) and settings.night.followQuiet is true (opt-in:
+ *     quiet.py also guards the screen for 12–24 h during the day while the
+ *     user works remotely, so it is not a reliable "night" signal — 2026-12-20)
  *   - local time is inside settings.night.start..end (wraps past midnight)
  */
 import { execFileSync } from "node:child_process";
@@ -82,7 +84,7 @@ export function evaluateNight(
 ): NightReport {
   if (manual === "on") return { night: true, reason: "manual", mode: manual };
   if (manual === "off") return { night: false, reason: "day", mode: manual };
-  if (settings.followQuiet !== false && quiet()) {
+  if (settings.followQuiet === true && quiet()) {
     return { night: true, reason: "quiet", mode: manual };
   }
   if (inWindow(now, settings.start, settings.end)) {

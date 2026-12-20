@@ -135,6 +135,9 @@ test("night: window wraps midnight; manual and quiet override", () => {
   assert.equal(night.evaluateNight(at(23, 30), { start: "23:00", end: "07:00" }, "off", yes).night, false);
   assert.equal(night.evaluateNight(at(12), { followQuiet: true }, "auto", yes).reason, "quiet");
   assert.equal(night.evaluateNight(at(12), { followQuiet: false }, "auto", yes).night, false);
+  // Default: quiet.py alone does not turn the deck dark (it also runs all day).
+  assert.equal(night.evaluateNight(at(12), {}, "auto", yes).night, false);
+  assert.equal(settings.parseSettings(null).night.followQuiet, false);
 });
 
 test("settings: defaults, validation, bad entries dropped", () => {

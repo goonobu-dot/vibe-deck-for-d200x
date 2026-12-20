@@ -248,6 +248,13 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
       .slice(before)
       .some((m) => (m.param?.statelist || []).some((i) => i.actionid === "v1" && i.data && i.data.length < 200));
     assert.ok(darkV1, "accept key switched off at night");
+    // touch-to-wake: a press on a dark key only wakes the deck (no verb fires)
+    const verbLinesBefore = lines().filter((l) => l.includes("verb:")).length;
+    wss.ws.sendVerb();
+    await sleep(500);
+    assert.ok(lines().some((l) => l.includes("night: woken by key") && l.includes("wake only")), lines().join("\n"));
+    assert.ok(lines().some((l) => l.includes("night off")), "deck lit after the wake press");
+    assert.equal(lines().filter((l) => l.includes("verb:")).length, verbLinesBefore, "dark key fired nothing");
     night = false;
     await sleep(800);
     assert.ok(lines().some((l) => l.includes("night off")));

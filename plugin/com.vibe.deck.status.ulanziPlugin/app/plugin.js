@@ -267,6 +267,9 @@ let deckSeq = 0;
 let splashToken = 0;
 /** Night mode (from /board): only what needs the operator stays lit, dimmed. */
 let nightOn = false;
+/** Touch-to-wake: any press at night lights the whole deck for this long. */
+const NIGHT_WAKE_MS = 60_000;
+let nightWakeUntil = 0;
 /** Latest /board payload — lanes, inbox, fuel, health, night. */
 let board = null;
 
@@ -1011,7 +1014,7 @@ async function paint() {
     lastLogged.delete("bridge fetch failed");
     board = b;
     lastLanes = b.lanes;
-    setNight(Boolean(b.night && b.night.night));
+    setNight(Boolean(b.night && b.night.night) && Date.now() >= nightWakeUntil);
 
     /** @type {{ meta: any, agent: any, logical: string, sk: string }[]} */
     const lanes = [];
@@ -1291,10 +1294,32 @@ function handleDialPress(action, param) {
 }
 
 client.on("add", remember);
+/**
+ * Touch-to-wake. Returns true when the press was only a wake-up: a key that
+ * was dark at night must not fire an action the operator could not see.
+ * Lit lanes (a question / an error) still act on the first press.
+ */
+function wakeFromNight(a, msg, param) {
+  if (!nightOn) return false;
+  nightWakeUntil = Date.now() + NIGHT_WAKE_MS;
+  let litLane = false;
+  if (a.includes("agent")) {
+    const actionid = String(msg.actionid || msg.ActionID || param.actionid || "");
+    const slot = (actionid && keys.get(actionid)?.slot) ?? Number(param.slot || param.Slot || 0);
+    const lane = (lastLanes || []).find((l) => l && Number(l.slot) === Number(slot));
+    litLane = Boolean(lane && NIGHT_VISIBLE.has(String(lane.state)));
+  }
+  setNight(false);
+  log("night: woken by key", litLane ? "(lit lane, acting)" : "(wake only)");
+  paint().catch((e) => log("paint error", String(e)));
+  return !litLane;
+}
+
 client.on("run", async (msg) => {
   const action = msg.action || msg.Action || msg.uuid || "";
   const param = msg.param || {};
   const a = String(action);
+  if (wakeFromNight(a, msg, param)) return;
   if (a.includes(".verb")) {
     const actionid = msg.actionid || msg.ActionID || param.actionid;
     handleKeyPress(param, actionid).catch((e) => log("verb run error", String(e)));

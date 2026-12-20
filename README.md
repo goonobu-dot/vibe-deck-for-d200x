@@ -19,7 +19,7 @@ Inspired by OpenAI's Codex Micro — and built to go further: one unified layout
 - **Auto-focus pipeline** — every action key activates the target app, verifies it is frontmost, then sends the keystroke. No manual focusing.
 - **One profile, four tools, instant switching** — a single Studio profile ("Vibe Deck") serves all four tools. The bridge holds the active tool and the plugin re-targets every key in place within ~20 ms: no Ulanzi Studio restart, no dead deck. On a switch the control keys briefly (0.9 s) show the new tool's badge, then repaint in that tool's icons and theme colour (the lanes show every tool, so they do not change). Tool-specific keys and Help change meaning and icon with the tool, and prompt keys (Skills / Commands) paste into the active tool's app (brought to the front first). Keys are sent instantly when that app is already frontmost.
 - **Three dials** — the left dial rotation switches the tool (right = next, left = previous: Claude Code → Codex → Cursor → Gemini → wraps), the middle dial switches sessions/chats, and the right dial is a menu jog dial (↑/↓/Return). Pressing the left dial opens the active tool's picker, pressing the middle dial opens its mode menu / history / conversation picker. The dials are handled by a small resident (`scripts/dial-hotkeys`, LaunchAgent `com.vibe.deck.dialhotkeys`) that `install.sh` builds and installs: Studio never delivers dial events to plugins, so the dial sends a Hyper(⌃⌥⇧⌘) combo and the resident forwards it to the bridge, which tells the plugin to send the right keystroke for the active tool.
-- **Night mode** — the deck goes dark except what needs you (question/error lanes stay lit, dimmed). Follows `python3 ~/Scripts/quiet.py on` automatically, or a schedule in `settings.json`, or `POST /night?mode=on|off|auto`.
+- **Night mode** — the deck goes dark except what needs you (question/error lanes stay lit, dimmed). On by a schedule in `settings.json` or `POST /night?mode=on|off|auto`; following `quiet.py` is opt-in (`"followQuiet": true`) because quiet.py also runs all day during remote work. **Touch to wake**: any press lights the whole deck for 60 s; a press on a dark key only wakes it.
 - **Skills page** — 8 shared prompt starters (Plan / Implement / Review / Fix / Test / Explain / Commit / Summary).
 
 ## Status colors — see your agents' state at a glance
@@ -58,13 +58,13 @@ The colors update live (~150 ms paint loop) — e.g. white → blue when the age
 - **Continue** — pastes "続きを完了まで進めてください。…" into the active tool, **without Enter** (press Return or the right dial to send).
 - **Fuel** — up to 3 bars: Codex 5-hour window %, Codex weekly %, Claude context (memory) %, plus Codex context % if there is room. Green < 70, amber 70–89, red ≥ 90. A Codex window whose reset time has passed shows "reset". Context bars only for conversations active in the last 2 hours. Claude Code's plan limits are not recorded locally, so they are not shown.
 - **Health** — green "OK n/n jobs" or red "NG k" plus the first failing check's name and reason. Press = recheck now. Default checks: dial keys resident (launchd `com.vibe.deck.dialhotkeys` running) and the second-brain weekly curation log (newest `- YYYY-MM-DD` line within 14 days).
-- **Night mode** — only question/error lanes stay lit (dimmed); Inbox stays lit (dimmed) only if there is a question or error; Health only if something fails; everything else is black. On while `quiet.py` is guarding, on a schedule, or by `POST /night`.
+- **Night mode** — only question/error lanes stay lit (dimmed); Inbox stays lit (dimmed) only if there is a question or error; Health only if something fails; everything else is black. On by a schedule or `POST /night` (following `quiet.py` is opt-in). Any press wakes the deck for 60 s.
 
 Optional `~/Library/Application Support/Vibe Deck/settings.json` (re-read automatically, no restart):
 
 ```json
 {
-  "night":  { "start": "23:00", "end": "07:00", "followQuiet": true },
+  "night":  { "start": "23:00", "end": "07:00", "followQuiet": false },
   "health": [
     { "name": "Dial keys", "type": "launchd", "label": "com.vibe.deck.dialhotkeys", "expect": "running" },
     { "name": "Weekly", "type": "dated-log", "path": "~/Projects/second-brain/ledger/curation-log.md", "maxAgeDays": 14 },
