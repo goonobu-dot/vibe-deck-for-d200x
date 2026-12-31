@@ -8,7 +8,7 @@
  * ONE profile ("Vibe Deck") serves all four tools (Claude Code / Codex /
  * Cursor / Gemini). Every control key is a vibe plugin action whose
  * ActionParam carries what it does — either one common spec or `perTool`
- * (the Page 3/4 tool zones, Help). The plugin resolves it against the
+ * (the Page 4/5 tool zones, Help). The plugin resolves it against the
  * ACTIVE tool held by the bridge and repaints the key icon in that tool's
  * theme, so switching tools never reloads a profile (Studio has no API for
  * that; the old relaunch path cost ~10 s per switch).
@@ -63,7 +63,7 @@ export const TOOLS = Object.freeze({
 /** Agent lane — top row y=0 on EVERY page, slots 1..5. */
 export const AGENT_SLOTS = Object.freeze([1, 2, 3, 4, 5]);
 
-/** Tool-specific Help hotkey (Page 3 / 3_1). */
+/** Tool-specific Help hotkey (Page 4 / 3_1). */
 export const HELP_HOTKEYS = Object.freeze({
   cursor: "⇧  ⌘  P",
   codex: "⇧  ⌘  /",
@@ -81,7 +81,8 @@ export const HELP_HOTKEYS = Object.freeze({
  *   text     — plugin key pasting text   { text, enter }
  *   help     — plugin key, hotkey from HELP_HOTKEYS[active tool]
  *   toolCycle — plugin Tool key (cycles the active tool, shows its badge)
- *   widget   — plugin live gauge painted from /board { widget: inbox|fuel|health }
+ *   widget   — plugin live gauge painted from /board
+ *              { widget: inbox|fuel|health|plan-<claude|ag-gemini|ag-claude|codex|grok> }
  * All non-stock keys are plugin actions resolved for the ACTIVE tool.
  */
 export const PAGES = Object.freeze([
@@ -105,6 +106,21 @@ export const PAGES = Object.freeze([
       "2_2": { type: "widget", widget: "health", icon: "health", name: "Health" },
       // 3_2 sits under the hardware small-window strip (clock) — a key icon
       // there is painted over by the widget, so the slot stays reserved.
+      "3_2": { type: "background", name: "Background" },
+    },
+  },
+  {
+    // 2026-12-31: subscription limits, ONE AI PER KEY (a 3-in-1 key was too
+    // small to read). Order is the user's: Claude Code, Antigravity (its two
+    // separate quotas: Gemini models / Claude+GPT models), Codex, Grok Build.
+    // One press of the stock "next page" button from Watch.
+    name: "Fuel",
+    keys: {
+      "0_1": { type: "widget", widget: "plan-claude", icon: "fuel", name: "Claude Code" },
+      "1_1": { type: "widget", widget: "plan-ag-gemini", icon: "fuel", name: "AG Gemini" },
+      "2_1": { type: "widget", widget: "plan-ag-claude", icon: "fuel", name: "AG Claude/GPT" },
+      "3_1": { type: "widget", widget: "plan-codex", icon: "fuel", name: "Codex" },
+      "4_1": { type: "widget", widget: "plan-grok", icon: "fuel", name: "Grok Build" },
       "3_2": { type: "background", name: "Background" },
     },
   },
@@ -171,7 +187,7 @@ export const PAGES = Object.freeze([
       "4_1": { type: "verb", verb: "cycle_model", icon: "model", name: "Model" },
       "3_2": { type: "background", name: "Background" },
     },
-    /** The ONLY tool-specific zone in the whole layout (Page 3 / 0_2..2_2). */
+    /** The ONLY tool-specific zone in the whole layout (Page 4 / 0_2..2_2). */
     toolKeys: {
       cursor: {
         "0_2": { type: "hotkey", icon: "composer", name: "Composer", hotkey: "⌘  I" },
@@ -227,7 +243,7 @@ export const PAGES = Object.freeze([
       },
       "3_2": { type: "background", name: "Background" },
     },
-    /** Tool-specific zone (Page 4 / 0_2..2_2) — same isolation as Page 3. */
+    /** Tool-specific zone (Page 5 / 0_2..2_2) — same isolation as Page 4. */
     toolKeys: {
       cursor: {
         "0_2": { type: "hotkey", icon: "hunknext", name: "NextDiff", hotkey: "⌥  ↓" },

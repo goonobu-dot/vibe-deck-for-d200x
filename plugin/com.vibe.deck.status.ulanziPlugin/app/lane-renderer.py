@@ -382,103 +382,108 @@ def opt_pct(v):
     return max(0, min(100, int(round(v))))
 
 
-def fuel_summary(data: dict) -> Image.Image:
-    img, draw = card_base(SLATE)
-    cols = [c for c in (data.get("cols") or []) if isinstance(c, dict)][:3]
-    if not cols:
-        draw.text((10, 10), "PLAN", font=load_font(16, rounded=True), fill=WHITE)
-        draw.text((10, 64), "読み込み中…", font=load_font(14), fill=SOFT)
-        return img
-    label_font = load_font(12, rounded=True)
-    big_font = load_font(24, rounded=True)
-    small = load_font(11)
-    n = len(cols)
-    cw = (SIZE - 12) // n
-    for i, c in enumerate(cols):
-        x0 = 6 + i * cw
-        cx = x0 + cw // 2
-        stale = c.get("stale") is True
-        label = clamp_str(c.get("label"))[:8]
-        lw = text_width(draw, label, label_font)
-        draw.text((cx - lw / 2, 9), label, font=label_font, fill=SOFT)
-        big = opt_pct(c.get("big"))
-        btxt = "—" if big is None else str(big)
-        bcol = SOFT if (big is None or stale) else remain_color(big)
-        bw = text_width(draw, btxt, big_font)
-        draw.text((cx - bw / 2, 23), btxt, font=big_font, fill=bcol)
-        h5 = c.get("h5") if isinstance(c.get("h5"), dict) else None
-        wk = c.get("week") if isinstance(c.get("week"), dict) else None
-        ty, th = 56, 62
-        over = c.get("over") is True
-        if wk is not None:
-            wrem = opt_pct(wk.get("rem")) or 0
-            wcol = remain_color(wrem)
-            if over and wrem >= PLAN_LOW:
-                wcol = AMBER
-            pace = opt_pct(wk.get("pace"))
-        if h5 is not None and wk is not None:
-            hrem = opt_pct(h5.get("rem")) or 0
-            draw_tube(draw, cx - 12, ty, 13, th, hrem, remain_color(hrem))
-            draw_tube(draw, cx + 5, ty, 7, th, wrem, wcol, pace)
-        elif wk is not None:
-            draw_tube(draw, cx - 6, ty, 12, th, wrem, wcol, pace)
-        elif h5 is not None:
-            hrem = opt_pct(h5.get("rem")) or 0
-            draw_tube(draw, cx - 6, ty, 12, th, hrem, remain_color(hrem))
-        short = "?" if stale else clamp_str(c.get("short"))[:6]
-        sw = text_width(draw, short, small)
-        draw.text((cx - sw / 2, 123), short, font=small, fill=SOFT)
-    return img
+LOW_BG = (110, 22, 22)
 
 
-def fuel_detail(data: dict) -> Image.Image:
-    img, draw = card_base(SLATE)
-    draw.text((10, 8), clamp_str(data.get("label"))[:10].upper(), font=load_font(15, rounded=True), fill=WHITE)
-    rows = [r for r in (data.get("rows") or []) if isinstance(r, dict)][:4]
-    if not rows:
-        draw.text((10, 64), "データなし", font=load_font(14), fill=SOFT)
+def row_color(rem: int, over: bool):
+    col = remain_color(rem)
+    return AMBER if (over and rem >= PLAN_LOW) else col
+
+
+def sub_text(w: dict) -> tuple[str, tuple]:
+    """Under-bar line: projected empty time when over pace, else refill time."""
+    runs = clamp_str(w.get("runsOut"))
+    if w.get("over") is True and runs:
+        return f"尽きる {runs}", AMBER
+    reset = clamp_str(w.get("reset"))
+    return (f"回復 {reset}" if reset else ""), SOFT
+
+
+def plan_header(draw, data: dict) -> int:
+    """Name (+ sub on its own line). Returns the y where content may start."""
+    draw.text((10, 7), clamp_str(data.get("name"))[:14], font=load_font(16, rounded=True), fill=WHITE)
+    sub = clamp_str(data.get("sub"))[:14]
+    if sub:
+        draw.text((10, 27), sub, font=load_font(13), fill=SOFT)
+        return 46
+    return 32
+
+
+def widget_plan_key(data: dict) -> Image.Image:
+    """One AI per key: its 5-hour and weekly quota, big enough to read."""
+    windows = [w for w in (data.get("windows") or []) if isinstance(w, dict)][:2]
+    low = opt_pct(data.get("low"))
+    alert = data.get("available") is True and low is not None and low < PLAN_LOW and windows
+    img, draw = card_base(LOW_BG if alert else SLATE)
+    top = plan_header(draw, data)
+    small = load_font(12)
+    if data.get("available") is not True:
+        draw.text((10, top + 4), "—", font=load_font(40, rounded=True), fill=SOFT)
+        for i, line in enumerate(wrap_text(draw, clamp_str(data.get("reason")), small, SIZE - 20, 2)):
+            draw.text((10, top + 56 + i * 17), line, font=small, fill=SOFT)
         return img
-    compact = len(rows) > 2
-    f_label = load_font(11 if compact else 13)
-    # Compact rows carry "13%·42分" — the rounded face has no kana/kanji.
-    f_pct = load_font(12) if compact else load_font(15, rounded=True)
-    f_sub = load_font(11)
-    y = 32
-    step = 27 if compact else 52
-    for r in rows:
-        rem = opt_pct(r.get("rem")) or 0
-        over = r.get("over") is True
-        col = remain_color(rem)
-        if over and rem >= PLAN_LOW:
-            col = AMBER
-        label = clamp_str(r.get("label"))[:16]
-        right = f"{rem}%"
-        rw = text_width(draw, right, f_pct)
-        # Compact rows put the refill time just left of the %: "41分 13%".
-        short = clamp_str(r.get("short"))[:5] if compact else ""
-        sw = text_width(draw, short + " ", f_sub) if short else 0
-        draw.text((10, y), fit_line(draw, label, f_label, SIZE - 24 - int(rw + sw)), font=f_label, fill=SOFT)
-        if short:
-            draw.text((SIZE - 10 - rw - sw, y), short, font=f_sub, fill=SOFT)
-        draw.text((SIZE - 10 - rw, y - 1), right, font=f_pct, fill=col)
-        by = y + (14 if compact else 19)
-        bar_w = SIZE - 20
-        draw_hbar(draw, 10, by, bar_w, 5 if compact else 7, rem, col, opt_pct(r.get("pace")))
-        if not compact:
-            runs = clamp_str(r.get("runsOut"))
-            reset = clamp_str(r.get("reset"))
-            if runs:
-                draw.text((10, by + 11), fit_line(draw, f"尽きる {runs}", f_sub, SIZE - 20), font=f_sub, fill=AMBER)
-            elif reset:
-                draw.text((10, by + 11), fit_line(draw, f"回復 {reset}", f_sub, SIZE - 20), font=f_sub, fill=SOFT)
-        y += step
+    if data.get("loading") is True or not windows:
+        draw.text((10, top + 30), "取得中…", font=load_font(15), fill=SOFT)
+        return img
+    stale = data.get("stale") is True
+    label_font = load_font(13)
+    if len(windows) == 1:
+        w = windows[0]
+        rem = opt_pct(w.get("rem")) or 0
+        col = SOFT if stale else row_color(rem, w.get("over") is True)
+        draw.text((10, top + 2), clamp_str(w.get("label"))[:4], font=label_font, fill=SOFT)
+        big = load_font(44, rounded=True)
+        txt = f"{rem}%"
+        draw.text((SIZE - 10 - text_width(draw, txt, big), top - 6), txt, font=big, fill=col)
+        by = top + 46
+        draw_hbar(draw, 10, by, SIZE - 20, 11, rem, col, opt_pct(w.get("pace")))
+        line, lc = sub_text(w)
+        draw.text((10, by + 17), fit_line(draw, line, small, SIZE - 20), font=small, fill=lc)
+        note = clamp_str(data.get("note"))
+        if note:
+            draw.text((10, SIZE - 22), fit_line(draw, note, load_font(11), SIZE - 20), font=load_font(11), fill=SOFT)
+        return img
+    pct_font = load_font(24, rounded=True)
+    row_h = (SIZE - 4 - top) // 2
+    for i, w in enumerate(windows):
+        y = top + i * row_h
+        rem = opt_pct(w.get("rem")) or 0
+        col = SOFT if stale else row_color(rem, w.get("over") is True)
+        draw.text((10, y + 6), clamp_str(w.get("label"))[:4], font=label_font, fill=SOFT)
+        txt = f"{rem}%"
+        draw.text((SIZE - 10 - text_width(draw, txt, pct_font), y - 2), txt, font=pct_font, fill=col)
+        by = y + 26
+        draw_hbar(draw, 10, by, SIZE - 20, 8, rem, col, opt_pct(w.get("pace")))
+        line, lc = sub_text(w)
+        if line and row_h >= 46:
+            draw.text((10, by + 11), fit_line(draw, line, load_font(11), SIZE - 20), font=load_font(11), fill=lc)
     return img
 
 
 def widget_fuel(data: dict) -> Image.Image:
-    if data.get("mode") == "detail":
-        return fuel_detail(data)
-    return fuel_summary(data)
+    """Watch page: the one quota that runs out first, across every AI."""
+    if data.get("loading") is True:
+        img, draw = card_base(SLATE)
+        draw.text((10, 8), "残量", font=load_font(15), fill=WHITE)
+        draw.text((10, 64), "取得中…", font=load_font(15), fill=SOFT)
+        return img
+    rem = opt_pct(data.get("rem")) or 0
+    over = data.get("over") is True
+    img, draw = card_base(LOW_BG if rem < PLAN_LOW else SLATE)
+    draw.text((10, 7), "いちばん少ない", font=load_font(12), fill=SOFT)
+    name = clamp_str(data.get("name"))[:14]
+    sub = clamp_str(data.get("sub"))[:12]
+    # "Antigravity Gemini" does not fit one line — AG + the quota's name does.
+    title = f"AG {sub}" if (sub and name == "Antigravity") else (name + (f" {sub}" if sub else ""))
+    draw.text((10, 23), fit_line(draw, title, load_font(14), SIZE - 20), font=load_font(14), fill=WHITE)
+    col = row_color(rem, over)
+    big = load_font(44, rounded=True)
+    draw.text((10, 40), f"{rem}%", font=big, fill=col)
+    win = "5時間" if data.get("kind") == "5h" else "週"
+    line, lc = sub_text(data)
+    draw.text((10, 96), fit_line(draw, f"{win}  {line}", load_font(12), SIZE - 20), font=load_font(12), fill=lc if lc == AMBER else SOFT)
+    draw_hbar(draw, 10, 120, SIZE - 20, 9, rem, col, opt_pct(data.get("pace")))
+    return img
 
 
 def widget_health(data: dict) -> Image.Image:
@@ -516,7 +521,7 @@ WIDGETS = {"inbox": widget_inbox, "fuel": widget_fuel, "health": widget_health}
 
 def render_widget(req: dict) -> str:
     name = clamp_str(req.get("widget"))
-    fn = WIDGETS.get(name)
+    fn = widget_plan_key if name.startswith("plan-") else WIDGETS.get(name)
     if fn is None:
         raise ValueError(f"unknown widget: {name or '(empty)'}")
     data = req.get("data") if isinstance(req.get("data"), dict) else {}

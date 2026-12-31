@@ -471,39 +471,39 @@ const PLAN = {
   ],
 };
 
-test("widgetView fuel: plan summary columns (order, 5h + week tubes, binding %), night only when low", () => {
-  const v = __lc.widgetView("fuel", { plan: PLAN }, false);
-  assert.equal(v.data.mode, "summary");
-  assert.deepEqual(v.data.cols.map((c) => c.tool), ["claude", "gemini"]);
-  const [cl, ge] = v.data.cols;
-  assert.equal(cl.h5, null);
-  assert.deepEqual(cl.week, { rem: 38, pace: 64 });
-  assert.equal(cl.big, 38);
-  assert.equal(cl.over, true);
-  assert.deepEqual(ge.h5, { rem: 9 });
-  assert.equal(ge.week.pace, 98);
-  assert.equal(ge.big, 9);
-  assert.equal(ge.short, "41分");
-  // Night: lit (dimmed) because Gemini is under 15 %; dark when every plan is fine.
-  assert.equal(__lc.widgetView("fuel", { plan: PLAN }, true).dim, true);
-  const fine = JSON.parse(JSON.stringify(PLAN));
-  fine.tools[1].binding.remaining = 50;
-  assert.deepEqual(__lc.widgetView("fuel", { plan: fine }, true), { off: true });
-  assert.deepEqual(__lc.widgetView("fuel", {}, false).data, { mode: "summary", cols: [] });
+test("plan keys: one AI per key, Antigravity split by quota, Grok Build not readable", () => {
+  const cl = __lc.widgetView("plan-claude", { plan: PLAN }, false).data;
+  assert.equal(cl.name, "Claude Code");
+  assert.deepEqual(cl.windows.map((w) => [w.kind, w.rem, w.over]), [["week", 38, true]]);
+  assert.equal(cl.windows[0].runsOut, "1/2(土)1時");
+  assert.equal(cl.note, "Fable 週 100%");
+  const ag = __lc.widgetView("plan-ag-gemini", { plan: PLAN }, false).data;
+  assert.equal(ag.sub, "Gemini");
+  assert.deepEqual(ag.windows.map((w) => [w.label, w.rem]), [["5時間", 9], ["週", 80]]);
+  assert.equal(ag.windows[0].pace, null, "5h has no pace tick");
+  assert.equal(ag.low, 9);
+  // Antigravity's Claude/GPT quota is not in this board → still loading, not borrowed from Gemini.
+  assert.equal(__lc.widgetView("plan-ag-claude", { plan: PLAN }, false).data.loading, true);
+  assert.equal(__lc.widgetView("plan-codex", { plan: PLAN }, false).data.loading, true);
+  const grok = __lc.widgetView("plan-grok", { plan: PLAN }, false).data;
+  assert.equal(grok.available, false);
+  assert.equal(__lc.widgetView("plan-nope", { plan: PLAN }, false), null);
+  // Night: only the nearly-empty quota stays lit (dimmed).
+  assert.equal(__lc.widgetView("plan-ag-gemini", { plan: PLAN }, true).dim, true);
+  assert.deepEqual(__lc.widgetView("plan-claude", { plan: PLAN }, true), { off: true });
+  assert.deepEqual(__lc.widgetView("plan-grok", { plan: PLAN }, true), { off: true });
 });
 
-test("widgetView fuel: detail page rows, null pace stays null, press cycle", () => {
-  const d = __lc.widgetView("fuel", { plan: PLAN }, false, { fuelDetail: "claude" }).data;
-  assert.equal(d.mode, "detail");
-  assert.deepEqual(d.rows.map((r) => r.label), ["全体 週", "Fable 週"]);
-  assert.equal(d.rows[0].runsOut, "1/2(土)1時");
-  const g = __lc.widgetView("fuel", { plan: PLAN }, false, { fuelDetail: "gemini" }).data;
-  assert.deepEqual(g.rows.map((r) => r.label), ["5時間", "週"]);
-  assert.equal(g.rows[0].pace, null, "5h has no pace tick");
-  assert.equal(__lc.nextFuelDetail(null, PLAN), "claude");
-  assert.equal(__lc.nextFuelDetail("claude", PLAN), "gemini");
-  assert.equal(__lc.nextFuelDetail("gemini", PLAN), null);
-  assert.equal(__lc.nextFuelDetail(null, {}), null);
+test("fuel (Watch page): the quota that runs out first, across all AIs", () => {
+  const d = __lc.widgetView("fuel", { plan: PLAN }, false).data;
+  assert.equal(d.mode, "lowest");
+  assert.equal(d.name, "Antigravity");
+  assert.equal(d.sub, "Gemini");
+  assert.equal(d.kind, "5h");
+  assert.equal(d.rem, 9);
+  assert.equal(__lc.widgetView("fuel", { plan: PLAN }, true).dim, true);
+  assert.equal(__lc.widgetView("fuel", {}, false).data.loading, true);
+  assert.deepEqual(__lc.widgetView("fuel", {}, true), { off: true });
 });
 
 test("widgetView health: unknown, ok, failing; lit at night only when failing", () => {

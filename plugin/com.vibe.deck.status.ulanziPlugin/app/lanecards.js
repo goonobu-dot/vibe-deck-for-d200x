@@ -240,15 +240,24 @@ function count(v) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-const PLAN_TOOL_ORDER = ["claude", "codex", "gemini"];
-const PLAN_LABEL = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
-/** Below this % left, the plan counts as "nearly empty" (red, lit at night). */
+/** Below this % left, a plan counts as "nearly empty" (red, lit at night). */
 const PLAN_LOW = 15;
-const GROUP_SHORT = { Claude: "全体", Gemini: "Gemini", "Claude·GPT": "Cl/GPT" };
 
-function rowsNeeded(groups) {
-  return groups.reduce((n, g) => n + (Array.isArray(g && g.windows) ? g.windows.length : 0), 0);
-}
+/**
+ * Fuel page keys (one AI each), in the user's order. `group` picks one quota
+ * out of the tool's groups by label; Antigravity has two separate quotas
+ * (Gemini models / Claude+GPT models) and gets two keys.
+ */
+const PLAN_KEYS = {
+  claude: { name: "Claude Code", sub: "", tool: "claude", group: "Claude" },
+  "ag-gemini": { name: "Antigravity", sub: "Gemini", tool: "gemini", group: "Gemini" },
+  "ag-claude": { name: "Antigravity", sub: "Claude·GPT", tool: "gemini", group: "Claude·GPT" },
+  codex: { name: "Codex", sub: "", tool: "codex", group: "Codex" },
+  // Grok Build keeps its usage behind the app's sign-in; there is no CLI or
+  // local record to read it from (2026-12-31), so the key says so.
+  grok: { name: "Grok Build", sub: "", tool: null, group: null },
+};
+const PLAN_KEY_ORDER = ["claude", "ag-gemini", "ag-claude", "codex", "grok"];
 
 function pct(v) {
   if (v === null || v === undefined || typeof v === "boolean") return null;
@@ -260,70 +269,64 @@ function str(v, max = 24) {
   return typeof v === "string" ? v.slice(0, max) : "";
 }
 
-/**
- * Fuel key data from board.plan. Pure.
- *   summary: { mode:"summary", cols:[{ tool, label, h5, week, big, short, over, stale }] }
- *     h5 / week = { rem, pace? } or null; big = % left of the window that runs
- *     out first; short = when that window refills ("45分" / "4日").
- *   detail : { mode:"detail", tool, label, rows:[{ label, rem, reset, short, pace, over, runsOut }] }
- */
-function planWidgetData(plan, detailTool) {
-  const tools = plan && Array.isArray(plan.tools) ? plan.tools : [];
-  const byTool = new Map(tools.filter((t) => t && PLAN_LABEL[t.tool]).map((t) => [t.tool, t]));
-  if (detailTool && byTool.has(detailTool)) {
-    const t = byTool.get(detailTool);
-    const groups = Array.isArray(t.groups) ? t.groups : [];
-    const rows = [];
-    for (const g of groups) {
-      for (const w of Array.isArray(g && g.windows) ? g.windows : []) {
-        const win = w && w.kind === "5h" ? "5時間" : "週";
-        const short = w && w.kind === "5h" ? "5h" : "週";
-        // Several groups (Claude: all models + Fable; Antigravity: Gemini +
-        // Claude/GPT) → prefix a short group name.
-        const gname = GROUP_SHORT[str(g && g.label, 16)] || str(g && g.label, 8);
-        rows.push({
-          label: groups.length > 1 ? `${gname} ${groups.length > 2 || rowsNeeded(groups) > 2 ? short : win}` : win,
-          rem: pct(w && w.remaining) ?? 0,
-          reset: str(w && w.resetLabel),
-          short: str(w && w.resetShort, 8),
-          pace: pct(w && w.pace),
-          over: Boolean(w && w.overPace),
-          runsOut: str(w && w.runsOutLabel),
-        });
-      }
-    }
-    return { mode: "detail", tool: detailTool, label: PLAN_LABEL[detailTool], rows: rows.slice(0, 4) };
-  }
-  const cols = PLAN_TOOL_ORDER.filter((tool) => byTool.has(tool)).map((tool) => {
-    const t = byTool.get(tool);
-    const groups = Array.isArray(t.groups) ? t.groups : [];
-    const g = groups[Math.max(0, Math.min(groups.length - 1, Number(t.primary) || 0))] || { windows: [] };
-    const ws = Array.isArray(g.windows) ? g.windows : [];
-    const h5 = ws.find((w) => w && w.kind === "5h");
-    const wk = ws.find((w) => w && w.kind === "week");
-    const b = t.binding && typeof t.binding === "object" ? t.binding : null;
-    return {
-      tool,
-      label: PLAN_LABEL[tool],
-      h5: h5 ? { rem: pct(h5.remaining) ?? 0 } : null,
-      week: wk ? { rem: pct(wk.remaining) ?? 0, pace: pct(wk.pace) } : null,
-      big: b ? pct(b.remaining) : null,
-      short: b ? str(b.resetShort, 8) : "",
-      over: Boolean(wk && wk.overPace),
-      stale: Boolean(t.stale),
-    };
-  });
-  return { mode: "summary", cols };
+function windowRow(w) {
+  return {
+    kind: w && w.kind === "5h" ? "5h" : "week",
+    label: w && w.kind === "5h" ? "5時間" : "週",
+    rem: pct(w && w.remaining) ?? 0,
+    reset: str(w && w.resetLabel),
+    short: str(w && w.resetShort, 8),
+    pace: pct(w && w.pace),
+    over: Boolean(w && w.overPace),
+    runsOut: str(w && w.runsOutLabel),
+  };
 }
 
-/** Fuel key press cycles: summary → Claude → Codex → Gemini → summary. */
-function nextFuelDetail(current, plan) {
-  const have = PLAN_TOOL_ORDER.filter(
-    (t) => plan && Array.isArray(plan.tools) && plan.tools.some((x) => x && x.tool === t),
-  );
-  if (!have.length) return null;
-  const i = current ? have.indexOf(current) : -1;
-  return i + 1 < have.length ? have[i + 1] : null;
+/**
+ * One Fuel-page key's data from board.plan. Pure.
+ *   { name, sub, available:false, reason }         no way to read it (Grok Build)
+ *   { name, sub, available:true, loading:true }    not fetched yet
+ *   { name, sub, available:true, windows:[row], low, stale, note }
+ *     row = { kind, label, rem, reset, short, pace, over, runsOut }; 5h first.
+ *     note = the tool's other quotas in one line ("Fable 週 100%").
+ */
+function planKeyData(plan, keyId) {
+  const def = PLAN_KEYS[keyId];
+  if (!def) return null;
+  const head = { key: keyId, name: def.name, sub: def.sub };
+  if (!def.tool) return { ...head, available: false, reason: "残量を読む手段がまだ無い" };
+  const tools = plan && Array.isArray(plan.tools) ? plan.tools : [];
+  const t = tools.find((x) => x && x.tool === def.tool);
+  const groups = t && Array.isArray(t.groups) ? t.groups : [];
+  const g = groups.find((x) => x && x.label === def.group) || (def.tool !== "gemini" ? groups[0] : null);
+  if (!t || !g) return { ...head, available: true, loading: true };
+  const windows = (Array.isArray(g.windows) ? g.windows : []).map(windowRow).slice(0, 2);
+  const note =
+    def.tool === "claude"
+      ? groups
+          .filter((x) => x && x !== g)
+          .map((x) => {
+            const w = (x.windows || [])[0];
+            return w ? `${str(x.label, 10)} ${w.kind === "5h" ? "5h" : "週"} ${pct(w.remaining) ?? 0}%` : "";
+          })
+          .filter(Boolean)
+          .join("  ")
+      : "";
+  const low = windows.reduce((m, w) => Math.min(m, w.rem), 100);
+  return { ...head, available: true, windows, low, stale: Boolean(t.stale), note };
+}
+
+/** Page 1 Fuel key: the single quota that runs out first, big. Pure. */
+function planLowestData(plan) {
+  let best = null;
+  for (const id of PLAN_KEY_ORDER) {
+    const d = planKeyData(plan, id);
+    if (!d || !d.available || d.loading || !d.windows.length) continue;
+    for (const w of d.windows) {
+      if (!best || w.rem < best.rem) best = { name: d.name, sub: d.sub, ...w };
+    }
+  }
+  return best ? { mode: "lowest", ...best } : { mode: "lowest", loading: true };
 }
 
 /**
@@ -333,7 +336,7 @@ function nextFuelDetail(current, plan) {
  *   → null            unknown widget / no board yet
  * Night rule: a gauge stays lit (dimmed) only when it is reporting a problem.
  */
-function widgetView(widget, board, night, opts) {
+function widgetView(widget, board, night) {
   if (!board || typeof board !== "object") return null;
   if (widget === "inbox") {
     const ib = board.inbox || {};
@@ -351,13 +354,16 @@ function widgetView(widget, board, night, opts) {
     return { data };
   }
   if (widget === "fuel") {
-    const view = planWidgetData(board.plan, opts && opts.fuelDetail);
-    if (night) {
-      // At night the gauge only speaks up when a plan is nearly empty.
-      const low = view.cols ? view.cols.some((c) => c.big !== null && c.big < PLAN_LOW) : false;
-      return low ? { data: view, dim: true } : { off: true };
-    }
-    return { data: view };
+    const data = planLowestData(board.plan);
+    if (night) return !data.loading && data.rem < PLAN_LOW ? { data, dim: true } : { off: true };
+    return { data };
+  }
+  if (typeof widget === "string" && widget.startsWith("plan-")) {
+    const data = planKeyData(board.plan, widget.slice(5));
+    if (!data) return null;
+    // At night a plan key only speaks up when that quota is nearly empty.
+    if (night) return data.available && !data.loading && data.low < PLAN_LOW ? { data, dim: true } : { off: true };
+    return { data };
   }
   if (widget === "health") {
     const h = board.health;
@@ -398,7 +404,8 @@ module.exports = {
   buildCardItem,
   buildRenderRequest,
   widgetView,
-  planWidgetData,
-  nextFuelDetail,
+  planKeyData,
+  planLowestData,
+  PLAN_KEYS,
   PLAN_LOW,
 };

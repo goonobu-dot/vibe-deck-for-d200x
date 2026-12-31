@@ -39,14 +39,28 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | 3_1 | Diff | plugin verb `diff` |
 | 4_1 | New | plugin verb `new` |
 | 0_2 | Voice | plugin verb `voice` |
-| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。Claude / Codex / Gemini のサブスク残量（5時間枠・週枠）。押すと各社の詳細 |
+| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。全 AI の中で最初に尽きる枠を1つ表示。押すと最新の値を取り直す（2026-12-31） |
 | 2_2 | Health（ライブゲージ） | plugin widget `health`。押すと再チェック |
 | 3_2 | （小窓予約） | `smallwindow.window`（ハードの細長バー=時計ウィジェットと重なるため、全ページで Background 予約。キーは置かない） |
 
 ※ページ移動は下段の物理ボタン（0_3/1_3）で行う（→Skills キーは小窓と重なるため廃止）。
-※Accept / Reject / Mode は Page 3 へ、Terminal は Page 4 へ移動（理由は「2026-12-20」節）。
+※Accept / Reject / Mode は Page 4 へ、Terminal は Page 5 へ移動（理由は「2026-12-20」節）。
 
-### Page 2 — SKILLS（system.text プロンプト・全ツール同一）
+### Page 2 — FUEL（2026-12-31 追加）
+
+| キー | 表示 | 実装 |
+|------|------|------|
+| 0_1 | Claude Code | plugin widget `plan-claude` |
+| 1_1 | AG Gemini | `plan-ag-gemini` |
+| 2_1 | AG Claude/GPT | `plan-ag-claude` |
+| 3_1 | Codex | `plan-codex` |
+| 4_1 | Grok Build | `plan-grok` |
+| 0_2〜2_2 | （空き） | — |
+| 3_2 | （小窓予約） | Background |
+
+上段はレーン。下段の物理ボタン「次」を Watch から1回押すと開く。表示と取り方は「2026-12-31: Fuel ページ（1窓1AI）」節。
+
+### Page 3 — SKILLS（system.text プロンプト・全ツール同一）
 
 | キー | 名前 | プロンプト |
 |------|------|-----------|
@@ -62,7 +76,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 （上段はレーン。Enter は送らない＝ユーザーが続きを入力する）
 
-### Page 3 — SYSTEM
+### Page 4 — SYSTEM
 
 | キー | 機能 | 実装 |
 |------|------|------|
@@ -76,12 +90,12 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 ※2026-12-20: Tool / Settings / Help キーを削除（ツール切替は左ダイヤル。Settings と Help は最も押されていなかった）。
 
-ツール固有ゾーン（Page3 下段 0_2〜2_2 の3キー）:
+ツール固有ゾーン（Page4 下段 0_2〜2_2 の3キー）:
 - cursor: Composer ⌘I / Context ⇧⌘L / Inline ⌘K
 - codex: Plan(text "/plan"+Enter) / Fast(text "/fast"+Enter) / Quick ⌘⌥N
 - claude: Browser ⇧⌘B / SideChat ⌘; / Effort ⇧⌘E
 
-### Page 4 — COMMANDS（2026-08-01 追加）
+### Page 5 — COMMANDS（2026-08-01 追加）
 
 中段は全ツール共通の自走プロンプト（`system.text`・**Enter なし**＝ユーザーが続きを書くか Return で送信）:
 
@@ -94,7 +108,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | 4_1 | Ship | ship | "変更をセルフレビューして、コミットメッセージを付けてコミットまで仕上げてください。" |
 | 3_2 | （小窓予約） | — | Background |
 
-ツール固有ゾーン（Page4 下段 0_2〜2_2 の3キー・Page3 と同じ隔離方針）:
+ツール固有ゾーン（Page5 下段 0_2〜2_2 の3キー・Page4 と同じ隔離方針）:
 
 | ツール | 0_2 | 1_2 | 2_2 |
 |--------|-----|-----|-----|
@@ -102,7 +116,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | codex | Goal（text `/goal ` **Enterなし**＝ゴールを入力して Return, icon goal） | History（hotkey ⌘G, icon history） | Panel（hotkey ⌘J, icon panel） |
 | cursor | NextDiff（hotkey ⌥↓, icon hunknext） | PrevDiff（hotkey ⌥↑, icon hunkprev） | Queue（hotkey ⌃Return, icon queue） |
 
-配線: `layout-spec.mjs` の `PAGES` に4ページ目として定義。`wire-deck.mjs` の `ensurePageCount`（旧 ensureThirdPage の汎用化）が `PAGES.length` にページ数を揃える（既存ページ UUID は不変・冪等）。上段レーン・下段物理ボタン・ダイヤル・3_2 Background は既存ページと同一。新アイコン id: goal / continue / fixall / testall / ship / compact / session / pickel / history / panel / hunknext / hunkprev / queue（generate-tool-themes.py で3テーマ生成）。
+配線: `layout-spec.mjs` の `PAGES` に5ページ目として定義（2026-12-31 の Fuel ページ追加後の番号）。`wire-deck.mjs` の `ensurePageCount`（旧 ensureThirdPage の汎用化）が `PAGES.length` にページ数を揃える（既存ページ UUID は不変・冪等）。上段レーン・下段物理ボタン・ダイヤル・3_2 Background は既存ページと同一。新アイコン id: goal / continue / fixall / testall / ship / compact / session / pickel / history / panel / hunknext / hunkprev / queue（generate-tool-themes.py で3テーマ生成）。
 
 ### ダイヤル（全ページ共通。Encoder Actions に配線）
 
@@ -114,7 +128,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | 中 3_3 **Session** | 前/次セッション（claude ⌃⇧Tab/⌃Tab・codex/cursor ⌘[/⌘]・gemini ⌥↑/⌥↓） | claude Mode ⇧⌘M・codex 履歴 ⌘G・cursor Mode ⌘.・gemini 会話ピッカー ⌘K | 同上（選択中ツールに自動追従） |
 | 右 4_3 **Select** | ↑/↓ | Return | 標準 hotkey（変更なし） |
 
-ツール切替（※2026-12-20 に Tool キーは削除。左ダイヤルが切替の入口。以下は経緯）: Page 3 `0_1` にあった **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたび bridge の `POST /tool/next` で次のツールへ（**その場切替**。バッジ表示は選択中のツール）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
+ツール切替（※2026-12-20 に Tool キーは削除。左ダイヤルが切替の入口。以下は経緯）: Page 4 `0_1` にあった **Tool キー**＝plugin `dial.tool` に `mode:"cycle"`（Keypad ではプラグインアクションが動作するため）。押すたび bridge の `POST /tool/next` で次のツールへ（**その場切替**。バッジ表示は選択中のツール）。旧 Focus キーはレーン押下と重複のため廃止。dial.lane / dial.autonomy のプラグイン実装は将来 Studio が Encoder 配信に対応した場合のために残置。
 
 ~~ツール切替リングは `profile-ring.json` に3プロファイル名を書いて限定する~~ → **廃止（2026-12-17）**。ツール順は bridge 側の固定順（Claude Code → Codex → Cursor → Gemini → 先頭）。
 
@@ -122,8 +136,8 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 - **理由**: Ulanzi Studio にはプロファイル切替の外部APIが無い（実機検証済み）。旧方式は `CurrentProfile` を書き換えて Studio を再起動しており、切替1回あたり約10秒デッキが無反応・フィードバック無しで、再起動のたびに crashpad／プラグインの補助プロセスが残った。
 - **新方式**: プロファイルは「Vibe Deck」1つ（4ツール共用）。bridge が選択中のツールを保持（永続化）し、plugin が上段レーンと全コントロールキーを約20msでその場で付け替える。Studio は再起動しない。
-- **切替時の表示**: 〔2026-12-20 改定〕新ツールのバッジ（例 `Codex`）を0.9秒表示するのは**コントロールキー**（上段レーンは4ツール混在のため変わらない）→ そのツールのアイコン・色。コントロールキーはツールのテーマ色（Claude=オレンジ / Codex=ティール / Cursor=青 / Gemini=紫）で再描画。（旧: 上段5キーにバッジ。Page 3 の Tool キーは削除）
-- **ツール別キー**: Page 3/4 下段左3キーと Help は選択中ツールで意味とアイコンが変わる（対応表は従来どおり）。Skills / Commands のプロンプトキーは選択中ツールのアプリを前面にして貼り付ける。ツールのアプリが既に最前面ならアクティベート待ちなしで即送出。
+- **切替時の表示**: 〔2026-12-20 改定〕新ツールのバッジ（例 `Codex`）を0.9秒表示するのは**コントロールキー**（上段レーンは4ツール混在のため変わらない）→ そのツールのアイコン・色。コントロールキーはツールのテーマ色（Claude=オレンジ / Codex=ティール / Cursor=青 / Gemini=紫）で再描画。（旧: 上段5キーにバッジ。Page 4 の Tool キーは削除）
+- **ツール別キー**: Page 4/5 下段左3キーと Help は選択中ツールで意味とアイコンが変わる（対応表は従来どおり）。Skills / Commands のプロンプトキーは選択中ツールのアプリを前面にして貼り付ける。ツールのアプリが既に最前面ならアクティベート待ちなしで即送出。
 - **bridge API**: `GET /deck`、`GET /deck/wait?after=<seq>`（ロングポーリング）、`POST /tool/next|prev`、`POST /tool/set?tool=claude|codex|cursor|gemini`、`POST /dial/<tool_press|session_prev|session_next|session_press>`。POST は `X-Vibe-Deck: 1` 必須。`/profile/next|prev` は別名として残置、`/profile/pending`・`/profile/list` は削除。
 - **プリセット**: `presets/` は「Vibe Deck」のみ（ツール別4種は削除）。install.sh / wire-deck.mjs が「Vibe Deck」を作成して現在のプロファイルにし、旧4プロファイルが残っていれば同一レイアウトに配線し直す。
 - **制限（据え置き）**: Mac の画面ロック中は、ダイヤルのホットキーもキー送出も効かない（macOS が入力をロック画面へ送るため）。
@@ -136,25 +150,25 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 **変更の要点**
 - **上段5レーンを4ツール混在に**。要対応（質問・エラー・未読の完了）と実行中は5枠に収まる限り常に表示し、空きを待機中で埋める。各カード右上にツール名タグ。
 - **Page 1 を Watch に改名**: 中段 Inbox / Continue / Stop / Diff / New、下段 Voice / Fuel / Health（3_2 は時計の予約のまま）。
-- **Page 3**: Accept / Reject / Mode / Refresh / Model。Tool / Settings / Help キーを削除。**Page 4**: 1_1 は Terminal（Continue は Page 1 へ）。
+- **Page 4**: Accept / Reject / Mode / Refresh / Model。Tool / Settings / Help キーを削除。**Page 5**: 1_1 は Terminal（Continue は Page 1 へ）。
 - **夜間モード**、設定ファイル、bridge の新API。
 
 **Inbox**（ライブゲージ）: 要対応の件数。質問があれば橙、エラーがあれば赤、未読の完了だけなら緑、0件なら暗い灰色で「0 all clear」。次の1件のツール名とタイトルを表示。押すと次の1件へ（順序: 質問 → エラー → 未読の完了、各グループ内は古い順）。既読にし、コントロールキーをそのツールに向け、アプリを前面化。
 **Continue**: 選択中ツールへ定型文を貼る（Enter なし。Return か右ダイヤル押し込みで送信）。
-**Fuel**（サブスク残量・2026-12-31 改定）: Claude / Codex / Gemini の3列。各列の太い管＝5時間枠の残り、細い管＝週枠の残り、上の数字＝先に尽きる方の残り%、下の文字＝その枠が満タンに戻るまで（「32分」「4日」）。週の管の白い目盛り＝均等に使ったときの残りの目安（これより下＝ペースが速い。週の初日は判定しない）。色は残り40%以上=緑・15〜39%=黄・15%未満=赤（ペースが速い週枠は黄）。**押すと** Claude → Codex → Gemini の詳細を10秒ずつ（各枠の残り・回復日時・ペースが速いときは「尽きる 1/2(土)0時」）。押した時点で最新値を取り直す。夜間モードでは、どれかが15%未満のときだけ減光して残る。取り方（どれも費用0・ログイン情報は読まない）: Claude=`claude -p /usage`（空のフォルダで設定を読まずに実行＝フックは動かない。今のプランは週枠のみ表示され、Fable 専用の週枠も詳細に出る）、Codex=`codex app-server` の `account/rateLimits/read`、Gemini=`agy usage --json`（Gemini 系と Claude/GPT 系の2組。要約には先に尽きる組）。Claude は10分、ほかは5分ごと。Cursor は月額の請求制で5時間・週の枠が無く、使用量のコマンドも無いため出さない。
+**Fuel**（サブスク残量・2026-12-31 改定）: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 2（Fuel）。下の「2026-12-31: Fuel ページ（1窓1AI）」節を参照。
 **Health**（ライブゲージ）: 緑「OK n/n jobs」または赤「NG k」＋最初に失敗した検査の名前と理由。押すと今すぐ再検査。既定の検査: ダイヤルキー常駐（launchd `com.vibe.deck.dialhotkeys` が動作中）と second-brain 週次整理ログ（`~/Projects/second-brain/ledger/curation-log.md` の最新 `- YYYY-MM-DD` 行が14日以内）。後者は、週次クラウドジョブが2か月消えたまま気づかれなかった事故の再発防止。
 
 **判断と理由**
 - **レーンは固定（sticky）、並べ替えない**: 毎回並べ替えるとカードが横にずれ、デッキが誤動作しているように見えた（slots.ts で一度直した経緯）。セッションは自分のキーを保ち、空いた枠に新しいものを入れる。
 - **ツールの識別は色でなく名前タグ**: ツール色（Claude の橙・Cursor の青・Codex のティールなど）は状態色（橙=質問・青=作業中・緑=完了）と衝突して読み間違える。
-- **Accept を Page 3 へ**: 実測で使用がほぼ無い（上記ログ）。誤爆防止ガード（C2）はそのまま。Page 3 の Accept は選択中ツールに質問があるときだけ橙に点滅。
+- **Accept を Page 4 へ**: 実測で使用がほぼ無い（上記ログ）。誤爆防止ガード（C2）はそのまま。Page 4 の Accept は選択中ツールに質問があるときだけ橙に点滅。
 - **Tool / Settings / Help を削除**: ツール切替は左ダイヤルで足り、Settings と Help は最も押されていなかったため、枠を Watch に回した。
 - **既読の管理を bridge へ**: 混在レーンの並び（要対応を必ず見せる）と Inbox の件数は「未読の完了」を知らないと決められないため、既読を plugin から bridge に移した（`POST /ack`）。
 - **Claude Code のプラン上限**: 〔2026-12-20〕ローカルに記録が無いので出さなかった →〔2026-12-31〕`claude -p /usage` が費用0・会話記録なしで週枠を返すと分かり、Fuel に表示（ログイン情報を Keychain から読む方式は、安全チェックで止められたため採らない）。
 - **左ダイヤルの意味**: 選択中ツール（コントロールキーの向き先）だけを切り替える。レーンは全ツールを映すので変わらない。レーン押下・Inbox 押下も選択中ツールを変える（`POST /tool/set?quiet=1` でバッジ演出なし）。
 - **Health は読み取り専用**: ユーザー定義のコマンドは一切実行しない（launchd の状態・ログの日付・ファイルの更新時刻を読むだけ）。
 
-**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。それ以外（コントロールキー・Fuel）は黒。オンになる条件: 設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。`quiet.py` への追従は `"followQuiet": true` のときだけ（〔2026-12-20 同日改定〕当初は既定で追従していたが、quiet.py は昼の遠隔操作中も12〜24時間見張るため、朝から操作キーが黒いままになり「デッキが反応しない」と見えた）。**触れば起きる**: 夜間モード中にキーを押すと60秒だけ全キーが点く。黒かったキーの1押し目は起こすだけで何も送らない（見えないキーを誤爆させない）。灯っている質問・エラーのレーンは1押し目から動く。
+**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。Fuel と Page 2 の残量キーは、その枠が15%未満のときだけ減光して残す。それ以外（コントロールキーなど）は黒。オンになる条件: 設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。`quiet.py` への追従は `"followQuiet": true` のときだけ（〔2026-12-20 同日改定〕当初は既定で追従していたが、quiet.py は昼の遠隔操作中も12〜24時間見張るため、朝から操作キーが黒いままになり「デッキが反応しない」と見えた）。**触れば起きる**: 夜間モード中にキーを押すと60秒だけ全キーが点く。黒かったキーの1押し目は起こすだけで何も送らない（見えないキーを誤爆させない）。灯っている質問・エラーのレーンは1押し目から動く。
 
 **設定ファイル**（任意）: `~/Library/Application Support/Vibe Deck/settings.json`（自動で再読込・再起動不要）。
 
@@ -171,7 +185,33 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 検査の種類: `launchd`（`expect` が "running"=PID あり、"exit0"=最後の終了ステータスが0）、`dated-log`（`pattern` で日付を拾う。省略時は「- 2026-12-14」形式の行）、`file-age`。検査は最大12個、名前は24文字まで。`health` 配列を書くと既定の検査は置き換わる。
 
-**bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /plan/refresh`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
+**bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・plan・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /plan/refresh`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
+
+### 2026-12-31: Fuel ページ（1窓1AI）
+
+**なぜ**: 1つのキーに3社をまとめた Fuel は小さくて読めなかった。ユーザーから「1窓に1AI」で、Claude Code・Antigravity・Codex・Grok Build の順に並べてほしいと要望があった。Antigravity は枠が2つ（Gemini 系／Claude・GPT 系）あるのでキーも2つ。これに伴い Skills / System / Commands は Page 3 / 4 / 5 になった（本書の以前の節のページ番号も新しい番号に直してある）。
+
+Watch から「次のページ」ボタンを1回押すと開きます。中段に **1窓に1AI** で、各サブスクの残りを大きく表示します。上段はいつもの5レーン、下段3キーは空き、右端は小窓バー（時計）です。Antigravity は枠が2つ（Gemini 系／Claude・GPT 系）に分かれているので、キーも2つです。
+
+| キー | 表示する AI（枠） |
+|------|------------------|
+| 0_1 | Claude Code |
+| 1_1 | AG Gemini（Antigravity の Gemini 系モデルの枠） |
+| 2_1 | AG Claude/GPT（Antigravity の Claude・GPT 系モデルの枠） |
+| 3_1 | Codex |
+| 4_1 | Grok Build |
+
+- **見かた**: 各キーに AI 名（Antigravity は枠の名前も）。枠ごとに「5時間」または「週」、大きな**残り%**、バー、その下に「回復 <日時>」。週のバーの白い目盛り＝均等に使ったときの残りの目安で、これより下ならペースが速すぎます（週の初日は判定しない）。ペースが速いときは「回復」の代わりに黄色の「尽きる <日時>」（このまま使うと空になる見込み）
+- **色**: 残り40%以上=緑・15〜39%=黄・15%未満=赤（ペースが速い枠は、残り15%以上なら黄）。15%未満の枠があるキーは背景が暗い赤になります
+- **Claude Code**: 今は週の枠だけを表示します（今のプランは5時間枠を報告しないため）。下に Fable 専用の週枠を小さく表示します
+- **Grok Build**: 「—」と「残量を読む手段がまだ無い」を表示します。使用量は Grok Build アプリのログインの内側にしか無く、コマンドもローカルの記録も無いため読みません
+- **押すと**: どのキーでも最新の値を取り直します（30秒に1回まで）
+- **取り方**（どれも費用0・ログイン情報は読まない）: Claude=`claude -p /usage`（空のフォルダで、プロジェクト内の設定だけを読んで実行＝フックは動かない）、Codex=`codex app-server` の `account/rateLimits/read`、Antigravity=`agy usage --json`。Claude は10分、ほかは5分ごと。Cursor は月額の請求制で5時間・週の枠が無く、使用量のコマンドも無いため出しません
+- **夜間モード**: その枠が15%未満のキーだけ減光して残り、ほかは消灯
+
+**Page 1 の Fuel キー**: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 2（Fuel）。3列の要約と詳細の順送りは廃止。
+
+**bridge**: `POST /plan/refresh`（`X-Vibe-Deck: 1` 必須）。`GET /board` は `plan` を含む。
 
 ## 翻訳テーブル（plugin.js 内に一元化。キーは osascript System Events keystroke/key code で送出）
 
@@ -205,7 +245,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 ## 配線（wire-deck.mjs 全面改修）
 
-- レイアウト定義を上記の単一スペックオブジェクトに書き換え（ツール別 CONTROL_COMMANDS / TOOL_EXTRAS の廃止。Page3 固有ゾーンのみツール別）
+- レイアウト定義を上記の単一スペックオブジェクトに書き換え（ツール別 CONTROL_COMMANDS / TOOL_EXTRAS の廃止。Page4 固有ゾーンのみツール別）
 - verb キーは `vibeAction("com.vibe.deck.status.verb", ...)` + ActionParam `{ verb, tool }` で配線
 - Encoder 2_3/3_3/4_3 に dial アクションを配線（restoreStandardBottomControls の「カスタムを剥がす」対象から新 dial アクションを除外）
 - ~~3_2 の Background(smallwindow) は廃止し →Skills / Summary / ツール固有キーに置換~~ **改訂: 3_2 はハードの小窓バー（時計）と重なるため全ページ Background 予約に戻した（上のレイアウト表が正）**
@@ -279,7 +319,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - `pollPendingProfile`: 1秒間隔・単一飛行（POST）。Studio 設定ファイルの書き込みは一時ファイル→rename
 - STATE_LABEL に done_old / offline を追加
 
-**M1 削除（死んだコード）**: Studio はダイヤル回転をプラグインに配信しない（実機検証済み）ため、`dial.lane` / `dial.autonomy` の回転処理・回転イベント5種の購読・`requestPage` / `handleNavAction`・`blinkLane` / `selectedLane`・manifest の `focus` / `profile.prev|next` / `page.prev|next|dial` / `dial.lane` / `dial.autonomy` 宣言を削除。既存4プロファイル（本番 ProfilesV2）が参照するのは agent / refresh / verb / dial.tool のみ（grep で確認）。Page 3 の Tool キーは `dial.tool`（mode: "cycle"）で残す
+**M1 削除（死んだコード）**: Studio はダイヤル回転をプラグインに配信しない（実機検証済み）ため、`dial.lane` / `dial.autonomy` の回転処理・回転イベント5種の購読・`requestPage` / `handleNavAction`・`blinkLane` / `selectedLane`・manifest の `focus` / `profile.prev|next` / `page.prev|next|dial` / `dial.lane` / `dial.autonomy` 宣言を削除。既存4プロファイル（本番 ProfilesV2）が参照するのは agent / refresh / verb / dial.tool のみ（grep で確認）。Page 4 の Tool キーは `dial.tool`（mode: "cycle"）で残す
 
 **wire-deck**: 対象を AI マップのプロファイルに限定（他プロファイルの 0_3 / 1_3 / stripTitles は触らない）。書く前に対象 manifest を `…/UlanziDeck/vibe-deck-backups/<日時>/` へ退避。JSON は一時ファイル→rename
 

@@ -4,7 +4,7 @@
       "Actions": {
         "2_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "9fed05d4-2742-4896-8fbb-c7c6d31cc607",
+          "ActionID": "2e6c7ffc-d9d1-47d1-9d58-b1a2e018b5f9",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -37,7 +37,7 @@
         },
         "3_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "1d6c4d5c-1a3e-4fa3-9eb2-f9bf11ac9aec",
+          "ActionID": "bd66323a-87a2-451e-bde3-9ed13081bfb9",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -70,7 +70,7 @@
         },
         "4_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "2b7addb8-ffe1-4ecb-ba71-c304b69ed601",
+          "ActionID": "5ff7a405-4789-4443-a32d-1c60ab9ff87b",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -108,7 +108,7 @@
       "Actions": {
         "0_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "e07901ef-0039-4157-9b84-fe379f35b377",
+          "ActionID": "37e8db78-8cbf-4857-9b16-89adc4dfee08",
           "ActionParam": {
             "slot": 1
           },
@@ -130,7 +130,7 @@
         },
         "1_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "aaf99d92-65ab-4bb0-b054-921762f8d026",
+          "ActionID": "0e57e815-c255-45df-8eb2-d904cbbead97",
           "ActionParam": {
             "slot": 2
           },
@@ -152,7 +152,7 @@
         },
         "2_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "be9ece4f-9796-49c0-a5d8-85482e43fb86",
+          "ActionID": "fad4aa65-dca9-409e-922b-ec1bd05497ca",
           "ActionParam": {
             "slot": 3
           },
@@ -174,7 +174,7 @@
         },
         "3_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "5e7585da-4322-4857-9513-bb3cf3612c81",
+          "ActionID": "2d657f88-6c84-40e7-b0a8-d4d6f5c8d097",
           "ActionParam": {
             "slot": 4
           },
@@ -196,7 +196,7 @@
         },
         "4_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "e0fc507d-1f02-46d0-9a40-292ac9007bca",
+          "ActionID": "1e1890e3-fcce-4853-84e2-c12409e16d9b",
           "ActionParam": {
             "slot": 5
           },
@@ -218,7 +218,7 @@
         },
         "0_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "e40b8e02-6a98-4e49-b448-1408db01c236",
+          "ActionID": "545fee07-35d7-49e1-add7-4fb9f25be794",
           "ActionParam": {
             "kind": "text",
             "text": "Plan this feature before coding: ",
@@ -244,7 +244,7 @@
         },
         "1_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "087409d7-a1a4-4503-ae43-be2c3d03e4bd",
+          "ActionID": "5db7b4b5-3c11-480a-bb85-74d040b8f9f2",
           "ActionParam": {
             "kind": "text",
             "text": "Implement this: ",
@@ -270,7 +270,7 @@
         },
         "2_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "cab612bb-4975-41b5-97e6-0217c4f8ebb7",
+          "ActionID": "9ec25706-aea5-4da0-b055-415510288716",
           "ActionParam": {
             "kind": "text",
             "text": "Review this code: ",
@@ -296,7 +296,7 @@
         },
         "3_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "c5b2fc0d-46f0-4dbd-89aa-8280cb777b48",
+          "ActionID": "f372cac6-c2a5-47b5-af6b-9abed89021a9",
           "ActionParam": {
             "kind": "text",
             "text": "Fix this bug: ",
@@ -322,7 +322,7 @@
         },
         "4_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "c3e76725-a466-4dda-8984-b0169333ccda",
+          "ActionID": "fe0fba4e-af4c-45d4-bf6b-009a89893ba0",
           "ActionParam": {
             "kind": "text",
             "text": "Write tests for: ",
@@ -348,7 +348,7 @@
         },
         "0_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "fb0da862-0c5e-41dc-a526-67cf36c8ffa7",
+          "ActionID": "5ecf0374-b4eb-421f-8f70-4d2ced285a5a",
           "ActionParam": {
             "kind": "text",
             "text": "Explain this: ",
@@ -374,7 +374,7 @@
         },
         "1_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "77af86db-dcee-42a6-bd6c-3f59394fa358",
+          "ActionID": "01c648de-a815-4ac8-bc7a-6ea7f116eed4",
           "ActionParam": {
             "kind": "text",
             "text": "Write a commit message for: ",
@@ -400,7 +400,7 @@
         },
         "2_2": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "dce8eee3-c1be-4695-8b5b-c7274c434a70",
+          "ActionID": "3770ca02-bd95-4885-ab0a-08702fd4a87a",
           "ActionParam": {
             "kind": "text",
             "text": "Summarize the diff: ",
@@ -426,7 +426,7 @@
         },
         "3_2": {
           "Action": "com.ulanzi.ulanzideck.smallwindow.window",
-          "ActionID": "d5d469d6-4515-44e6-9908-6254216c5c72",
+          "ActionID": "0080a454-bbab-43a8-a4a0-2562b24fcf82",
           "ActionParam": {
             "SmallViewMode": 1
           },
@@ -444,7 +444,7 @@
         },
         "0_3": {
           "Action": "com.ulanzi.ulanzideck.page.prev",
-          "ActionID": "c7c5f765-2d15-4367-85e4-d8baefee5031",
+          "ActionID": "8801c34a-74c3-49d3-b08a-4818213053b5",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "上一页",
@@ -465,7 +465,7 @@
         },
         "1_3": {
           "Action": "com.ulanzi.ulanzideck.page.next",
-          "ActionID": "61741abb-2963-473e-93b3-72daf4a7608e",
+          "ActionID": "a9f028c1-9c74-4a52-a560-ffe2de9ad41f",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "下一页",

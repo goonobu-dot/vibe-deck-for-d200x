@@ -107,7 +107,7 @@ function buildPreset() {
     join(base, "README.txt"),
     "Import this folder as a D200X profile in Ulanzi Studio, or run scripts/install.sh\n" +
       "One profile for Claude Code / Codex / Cursor / Gemini — turn the left dial to switch tools.\n" +
-      "Layout (plan.md): y0 agents / P1 verbs / P2 skills / P3 system / P4 commands; dials tool·session·select\n",
+      "Layout (plan.md): y0 agents / P1 watch / P2 fuel / P3 skills / P4 system / P5 commands; dials tool·session·select\n",
   );
 
   console.log("built preset", DECK_PROFILE, "->", base);

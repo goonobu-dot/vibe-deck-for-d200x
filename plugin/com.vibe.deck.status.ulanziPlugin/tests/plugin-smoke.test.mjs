@@ -175,6 +175,15 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
             param: { widget: "fuel", icon: "fuel", name: "Fuel" },
           }),
         );
+        ws.send(
+          JSON.stringify({
+            cmd: "add",
+            uuid: "com.vibe.deck.status.verb",
+            actionid: "w3",
+            key: "3_1",
+            param: { widget: "plan-codex", icon: "fuel", name: "Codex" },
+          }),
+        );
         ws.pressFuel = () =>
           ws.send(
             JSON.stringify({
@@ -246,13 +255,16 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
     // live gauge painted by the renderer (type 1 PNG)
     assert.ok(painted("w1", (i) => i.type === 1 && i.data.length > 500), "inbox gauge painted\n" + lines().join("\n"));
     assert.ok(painted("w2", (i) => i.type === 1 && i.data.length > 500), "plan gauge painted");
-    assert.ok(lines().some((l) => l.includes("widget fuel") && l.includes("codex:60")), lines().join("\n"));
-    // Fuel press: asks the bridge for fresh numbers and flips to the Codex page.
+    assert.ok(lines().some((l) => l.includes("widget fuel") && l.includes("Codex 5時間 60%")), lines().join("\n"));
+    assert.ok(painted("w3", (i) => i.type === 1 && i.data.length > 500), "per-AI plan key painted");
+    assert.ok(lines().some((l) => l.includes("widget plan-codex") && l.includes("5h:60 week:90")), lines().join("\n"));
+    // Press: asks the bridge for fresh numbers (once per 30 s).
     wss.ws.pressFuel();
-    await sleep(500);
-    assert.ok(posts.includes("/plan/refresh"), posts.join(" "));
-    assert.ok(lines().some((l) => l.includes("fuel press: codex")), lines().join("\n"));
-    assert.ok(lines().some((l) => l.includes("widget fuel") && l.includes("detail codex")), lines().join("\n"));
+    await sleep(300);
+    wss.ws.pressFuel();
+    await sleep(300);
+    assert.equal(posts.filter((p) => p === "/plan/refresh").length, 1, posts.join(" "));
+    assert.ok(lines().some((l) => l.includes("plan press: refreshed recently")), lines().join("\n"));
 
     // tool switch arrives by long-poll and re-targets the control keys at once
     const t0 = Date.now();
