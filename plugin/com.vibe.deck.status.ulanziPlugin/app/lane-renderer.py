@@ -306,14 +306,6 @@ def fit_line(draw, text: str, font, max_width: int) -> str:
     return lines[0] if lines else ""
 
 
-def meter_color(pct: int):
-    if pct >= 90:
-        return (239, 68, 68)
-    if pct >= 70:
-        return (245, 158, 11)
-    return (34, 197, 94)
-
-
 def as_int(v, lo=0, hi=100000) -> int:
     try:
         n = int(v)
@@ -348,32 +340,145 @@ def widget_inbox(data: dict) -> Image.Image:
     return img
 
 
-def widget_fuel(data: dict) -> Image.Image:
+PLAN_LOW = 15
+TUBE_BG = (60, 66, 80)
+AMBER = (245, 158, 11)
+
+
+def remain_color(rem: int):
+    """Colour by what is LEFT: red < 15 %, amber < 40 %, green otherwise."""
+    if rem < PLAN_LOW:
+        return (239, 68, 68)
+    if rem < 40:
+        return AMBER
+    return (34, 197, 94)
+
+
+def draw_tube(draw, x0: int, y0: int, w: int, h: int, rem: int, color, pace=None) -> None:
+    """Vertical fuel tube filled from the bottom; `pace` = even-pace tick (0..100)."""
+    r = min(4, w // 2)
+    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), radius=r, fill=TUBE_BG)
+    fill_h = int(round(h * max(0, min(100, rem)) / 100))
+    if fill_h > 0:
+        draw.rounded_rectangle((x0, y0 + h - fill_h, x0 + w, y0 + h), radius=r, fill=color)
+    if isinstance(pace, int):
+        ty = y0 + h - int(round(h * max(0, min(100, pace)) / 100))
+        draw.rectangle((x0 - 2, ty - 1, x0 + w + 2, ty + 1), fill=WHITE)
+
+
+def draw_hbar(draw, x0: int, y0: int, w: int, h: int, rem: int, color, pace=None) -> None:
+    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), radius=h // 2, fill=TUBE_BG)
+    fill_w = int(round(w * max(0, min(100, rem)) / 100))
+    if fill_w > 0:
+        draw.rounded_rectangle((x0, y0, x0 + max(h, fill_w), y0 + h), radius=h // 2, fill=color)
+    if isinstance(pace, int):
+        tx = x0 + int(round(w * max(0, min(100, pace)) / 100))
+        draw.rectangle((tx - 1, y0 - 3, tx + 1, y0 + h + 3), fill=WHITE)
+
+
+def opt_pct(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return max(0, min(100, int(round(v))))
+
+
+def fuel_summary(data: dict) -> Image.Image:
     img, draw = card_base(SLATE)
-    draw.text((10, 10), "FUEL", font=load_font(16, rounded=True), fill=WHITE)
-    rows = data.get("rows") if isinstance(data.get("rows"), list) else []
-    label_font = load_font(13, rounded=True)
-    if not rows:
-        draw.text((10, 64), "no data", font=load_font(15, rounded=True), fill=SOFT)
+    cols = [c for c in (data.get("cols") or []) if isinstance(c, dict)][:3]
+    if not cols:
+        draw.text((10, 10), "PLAN", font=load_font(16, rounded=True), fill=WHITE)
+        draw.text((10, 64), "読み込み中…", font=load_font(14), fill=SOFT)
         return img
-    y = 34
-    for row in rows[:3]:
-        if not isinstance(row, dict):
-            continue
-        label = clamp_str(row.get("label"))[:14]
-        reset = row.get("reset") is True
-        pct = as_int(row.get("pct"), 0, 100)
-        right = "reset" if reset else f"{pct}%"
-        draw.text((10, y), label, font=label_font, fill=SOFT)
-        rw = text_width(draw, right, label_font)
-        draw.text((SIZE - 10 - rw, y), right, font=label_font, fill=WHITE)
-        by = y + 18
-        draw.rounded_rectangle((10, by, SIZE - 10, by + 8), radius=4, fill=(60, 66, 80))
-        if not reset and pct > 0:
-            x1 = 10 + int((SIZE - 20) * pct / 100)
-            draw.rounded_rectangle((10, by, max(18, x1), by + 8), radius=4, fill=meter_color(pct))
-        y += 35
+    label_font = load_font(12, rounded=True)
+    big_font = load_font(24, rounded=True)
+    small = load_font(11)
+    n = len(cols)
+    cw = (SIZE - 12) // n
+    for i, c in enumerate(cols):
+        x0 = 6 + i * cw
+        cx = x0 + cw // 2
+        stale = c.get("stale") is True
+        label = clamp_str(c.get("label"))[:8]
+        lw = text_width(draw, label, label_font)
+        draw.text((cx - lw / 2, 9), label, font=label_font, fill=SOFT)
+        big = opt_pct(c.get("big"))
+        btxt = "—" if big is None else str(big)
+        bcol = SOFT if (big is None or stale) else remain_color(big)
+        bw = text_width(draw, btxt, big_font)
+        draw.text((cx - bw / 2, 23), btxt, font=big_font, fill=bcol)
+        h5 = c.get("h5") if isinstance(c.get("h5"), dict) else None
+        wk = c.get("week") if isinstance(c.get("week"), dict) else None
+        ty, th = 56, 62
+        over = c.get("over") is True
+        if wk is not None:
+            wrem = opt_pct(wk.get("rem")) or 0
+            wcol = remain_color(wrem)
+            if over and wrem >= PLAN_LOW:
+                wcol = AMBER
+            pace = opt_pct(wk.get("pace"))
+        if h5 is not None and wk is not None:
+            hrem = opt_pct(h5.get("rem")) or 0
+            draw_tube(draw, cx - 12, ty, 13, th, hrem, remain_color(hrem))
+            draw_tube(draw, cx + 5, ty, 7, th, wrem, wcol, pace)
+        elif wk is not None:
+            draw_tube(draw, cx - 6, ty, 12, th, wrem, wcol, pace)
+        elif h5 is not None:
+            hrem = opt_pct(h5.get("rem")) or 0
+            draw_tube(draw, cx - 6, ty, 12, th, hrem, remain_color(hrem))
+        short = "?" if stale else clamp_str(c.get("short"))[:6]
+        sw = text_width(draw, short, small)
+        draw.text((cx - sw / 2, 123), short, font=small, fill=SOFT)
     return img
+
+
+def fuel_detail(data: dict) -> Image.Image:
+    img, draw = card_base(SLATE)
+    draw.text((10, 8), clamp_str(data.get("label"))[:10].upper(), font=load_font(15, rounded=True), fill=WHITE)
+    rows = [r for r in (data.get("rows") or []) if isinstance(r, dict)][:4]
+    if not rows:
+        draw.text((10, 64), "データなし", font=load_font(14), fill=SOFT)
+        return img
+    compact = len(rows) > 2
+    f_label = load_font(11 if compact else 13)
+    # Compact rows carry "13%·42分" — the rounded face has no kana/kanji.
+    f_pct = load_font(12) if compact else load_font(15, rounded=True)
+    f_sub = load_font(11)
+    y = 32
+    step = 27 if compact else 52
+    for r in rows:
+        rem = opt_pct(r.get("rem")) or 0
+        over = r.get("over") is True
+        col = remain_color(rem)
+        if over and rem >= PLAN_LOW:
+            col = AMBER
+        label = clamp_str(r.get("label"))[:16]
+        right = f"{rem}%"
+        rw = text_width(draw, right, f_pct)
+        # Compact rows put the refill time just left of the %: "41分 13%".
+        short = clamp_str(r.get("short"))[:5] if compact else ""
+        sw = text_width(draw, short + " ", f_sub) if short else 0
+        draw.text((10, y), fit_line(draw, label, f_label, SIZE - 24 - int(rw + sw)), font=f_label, fill=SOFT)
+        if short:
+            draw.text((SIZE - 10 - rw - sw, y), short, font=f_sub, fill=SOFT)
+        draw.text((SIZE - 10 - rw, y - 1), right, font=f_pct, fill=col)
+        by = y + (14 if compact else 19)
+        bar_w = SIZE - 20
+        draw_hbar(draw, 10, by, bar_w, 5 if compact else 7, rem, col, opt_pct(r.get("pace")))
+        if not compact:
+            runs = clamp_str(r.get("runsOut"))
+            reset = clamp_str(r.get("reset"))
+            if runs:
+                draw.text((10, by + 11), fit_line(draw, f"尽きる {runs}", f_sub, SIZE - 20), font=f_sub, fill=AMBER)
+            elif reset:
+                draw.text((10, by + 11), fit_line(draw, f"回復 {reset}", f_sub, SIZE - 20), font=f_sub, fill=SOFT)
+        y += step
+    return img
+
+
+def widget_fuel(data: dict) -> Image.Image:
+    if data.get("mode") == "detail":
+        return fuel_detail(data)
+    return fuel_summary(data)
 
 
 def widget_health(data: dict) -> Image.Image:

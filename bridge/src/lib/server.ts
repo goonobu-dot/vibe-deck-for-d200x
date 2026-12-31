@@ -38,6 +38,7 @@ import {
 } from "./board.js";
 import { getFuel } from "./fuel.js";
 import { getHealth, invalidateHealth } from "./health.js";
+import { getPlan, requestPlanRefresh } from "./plan.js";
 import { getNight, setNightMode } from "./night.js";
 import { getActiveTool } from "./deck.js";
 
@@ -311,6 +312,7 @@ export function buildBoard(now: number = Date.now()) {
     lanes: assignMixedLanes(entries, now),
     inbox: buildInbox(entries, now),
     fuel: getFuel(),
+    plan: getPlan(now),
     health: getHealth(),
     night: getNight(),
     degraded,
@@ -333,6 +335,7 @@ const ROUTES: Record<string, Route> = {
   "/ack": { methods: ["POST"], mutating: true },
   "/night": { methods: ["POST"], mutating: true },
   "/health/recheck": { methods: ["POST"], mutating: true },
+  "/plan/refresh": { methods: ["POST"], mutating: true },
   "/event": { methods: ["POST"], mutating: true },
   "/invalidate": { methods: ["POST"], mutating: true },
   "/tool/next": { methods: ["POST"], mutating: true },
@@ -481,6 +484,10 @@ export function startServer(port: number): Server {
           getHealth();
           sendJson(res, 200, { ok: true });
           return;
+        case "/plan/refresh":
+          requestPlanRefresh();
+          sendJson(res, 200, { ok: true });
+          return;
         case "/deck":
           sendJson(res, 200, snapshot());
           return;
@@ -504,6 +511,7 @@ export function startServer(port: number): Server {
               "POST /ack?tool=<tool>&id=<session> (X-Vibe-Deck: 1)",
               "POST /night?mode=on|off|auto (X-Vibe-Deck: 1)",
               "POST /health/recheck (X-Vibe-Deck: 1)",
+              "POST /plan/refresh (X-Vibe-Deck: 1)",
               "GET /deck/wait?after=<seq>",
               "POST /tool/next|prev (X-Vibe-Deck: 1)",
               "POST /tool/set?tool=<tool>[&quiet=1] (X-Vibe-Deck: 1)",

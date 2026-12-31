@@ -39,7 +39,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | 3_1 | Diff | plugin verb `diff` |
 | 4_1 | New | plugin verb `new` |
 | 0_2 | Voice | plugin verb `voice` |
-| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。残量バー最大3本 |
+| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。Claude / Codex / Gemini のサブスク残量（5時間枠・週枠）。押すと各社の詳細 |
 | 2_2 | Health（ライブゲージ） | plugin widget `health`。押すと再チェック |
 | 3_2 | （小窓予約） | `smallwindow.window`（ハードの細長バー=時計ウィジェットと重なるため、全ページで Background 予約。キーは置かない） |
 
@@ -141,7 +141,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 **Inbox**（ライブゲージ）: 要対応の件数。質問があれば橙、エラーがあれば赤、未読の完了だけなら緑、0件なら暗い灰色で「0 all clear」。次の1件のツール名とタイトルを表示。押すと次の1件へ（順序: 質問 → エラー → 未読の完了、各グループ内は古い順）。既読にし、コントロールキーをそのツールに向け、アプリを前面化。
 **Continue**: 選択中ツールへ定型文を貼る（Enter なし。Return か右ダイヤル押し込みで送信）。
-**Fuel**（ライブゲージ）: 最大3本のバー。Codex 5時間枠 % / Codex 週枠 % / Claude コンテキスト（記憶の使用量）%（余れば Codex コンテキスト %）。緑 70未満・黄 70〜89・赤 90以上。リセット時刻を過ぎた Codex 枠は「reset」。コンテキストは直近2時間に動いた会話だけ。
+**Fuel**（サブスク残量・2026-12-31 改定）: Claude / Codex / Gemini の3列。各列の太い管＝5時間枠の残り、細い管＝週枠の残り、上の数字＝先に尽きる方の残り%、下の文字＝その枠が満タンに戻るまで（「32分」「4日」）。週の管の白い目盛り＝均等に使ったときの残りの目安（これより下＝ペースが速い。週の初日は判定しない）。色は残り40%以上=緑・15〜39%=黄・15%未満=赤（ペースが速い週枠は黄）。**押すと** Claude → Codex → Gemini の詳細を10秒ずつ（各枠の残り・回復日時・ペースが速いときは「尽きる 1/2(土)0時」）。押した時点で最新値を取り直す。夜間モードでは、どれかが15%未満のときだけ減光して残る。取り方（どれも費用0・ログイン情報は読まない）: Claude=`claude -p /usage`（空のフォルダで設定を読まずに実行＝フックは動かない。今のプランは週枠のみ表示され、Fable 専用の週枠も詳細に出る）、Codex=`codex app-server` の `account/rateLimits/read`、Gemini=`agy usage --json`（Gemini 系と Claude/GPT 系の2組。要約には先に尽きる組）。Claude は10分、ほかは5分ごと。Cursor は月額の請求制で5時間・週の枠が無く、使用量のコマンドも無いため出さない。
 **Health**（ライブゲージ）: 緑「OK n/n jobs」または赤「NG k」＋最初に失敗した検査の名前と理由。押すと今すぐ再検査。既定の検査: ダイヤルキー常駐（launchd `com.vibe.deck.dialhotkeys` が動作中）と second-brain 週次整理ログ（`~/Projects/second-brain/ledger/curation-log.md` の最新 `- YYYY-MM-DD` 行が14日以内）。後者は、週次クラウドジョブが2か月消えたまま気づかれなかった事故の再発防止。
 
 **判断と理由**
@@ -150,7 +150,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - **Accept を Page 3 へ**: 実測で使用がほぼ無い（上記ログ）。誤爆防止ガード（C2）はそのまま。Page 3 の Accept は選択中ツールに質問があるときだけ橙に点滅。
 - **Tool / Settings / Help を削除**: ツール切替は左ダイヤルで足り、Settings と Help は最も押されていなかったため、枠を Watch に回した。
 - **既読の管理を bridge へ**: 混在レーンの並び（要対応を必ず見せる）と Inbox の件数は「未読の完了」を知らないと決められないため、既読を plugin から bridge に移した（`POST /ack`）。
-- **Claude Code のプラン上限は出さない**: ローカルに記録が無いため取得できない（Codex は rollout の token_count から、Claude はトランスクリプトの usage からコンテキストのみ取れる）。
+- **Claude Code のプラン上限**: 〔2026-12-20〕ローカルに記録が無いので出さなかった →〔2026-12-31〕`claude -p /usage` が費用0・会話記録なしで週枠を返すと分かり、Fuel に表示（ログイン情報を Keychain から読む方式は、安全チェックで止められたため採らない）。
 - **左ダイヤルの意味**: 選択中ツール（コントロールキーの向き先）だけを切り替える。レーンは全ツールを映すので変わらない。レーン押下・Inbox 押下も選択中ツールを変える（`POST /tool/set?quiet=1` でバッジ演出なし）。
 - **Health は読み取り専用**: ユーザー定義のコマンドは一切実行しない（launchd の状態・ログの日付・ファイルの更新時刻を読むだけ）。
 
@@ -171,7 +171,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 検査の種類: `launchd`（`expect` が "running"=PID あり、"exit0"=最後の終了ステータスが0）、`dated-log`（`pattern` で日付を拾う。省略時は「- 2026-12-14」形式の行）、`file-age`。検査は最大12個、名前は24文字まで。`health` 配列を書くと既定の検査は置き換わる。
 
-**bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
+**bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /plan/refresh`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
 
 ## 翻訳テーブル（plugin.js 内に一元化。キーは osascript System Events keystroke/key code で送出）
 

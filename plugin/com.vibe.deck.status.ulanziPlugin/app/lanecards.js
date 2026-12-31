@@ -240,12 +240,90 @@ function count(v) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-function meterRow(label, m) {
-  if (!m || typeof m !== "object") return null;
-  if (m.reset === true) return { label, reset: true };
-  const pct = Number(m.pct);
-  if (!Number.isFinite(pct)) return null;
-  return { label, pct: Math.max(0, Math.min(100, Math.round(pct))) };
+const PLAN_TOOL_ORDER = ["claude", "codex", "gemini"];
+const PLAN_LABEL = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
+/** Below this % left, the plan counts as "nearly empty" (red, lit at night). */
+const PLAN_LOW = 15;
+const GROUP_SHORT = { Claude: "全体", Gemini: "Gemini", "Claude·GPT": "Cl/GPT" };
+
+function rowsNeeded(groups) {
+  return groups.reduce((n, g) => n + (Array.isArray(g && g.windows) ? g.windows.length : 0), 0);
+}
+
+function pct(v) {
+  if (v === null || v === undefined || typeof v === "boolean") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : null;
+}
+
+function str(v, max = 24) {
+  return typeof v === "string" ? v.slice(0, max) : "";
+}
+
+/**
+ * Fuel key data from board.plan. Pure.
+ *   summary: { mode:"summary", cols:[{ tool, label, h5, week, big, short, over, stale }] }
+ *     h5 / week = { rem, pace? } or null; big = % left of the window that runs
+ *     out first; short = when that window refills ("45分" / "4日").
+ *   detail : { mode:"detail", tool, label, rows:[{ label, rem, reset, short, pace, over, runsOut }] }
+ */
+function planWidgetData(plan, detailTool) {
+  const tools = plan && Array.isArray(plan.tools) ? plan.tools : [];
+  const byTool = new Map(tools.filter((t) => t && PLAN_LABEL[t.tool]).map((t) => [t.tool, t]));
+  if (detailTool && byTool.has(detailTool)) {
+    const t = byTool.get(detailTool);
+    const groups = Array.isArray(t.groups) ? t.groups : [];
+    const rows = [];
+    for (const g of groups) {
+      for (const w of Array.isArray(g && g.windows) ? g.windows : []) {
+        const win = w && w.kind === "5h" ? "5時間" : "週";
+        const short = w && w.kind === "5h" ? "5h" : "週";
+        // Several groups (Claude: all models + Fable; Antigravity: Gemini +
+        // Claude/GPT) → prefix a short group name.
+        const gname = GROUP_SHORT[str(g && g.label, 16)] || str(g && g.label, 8);
+        rows.push({
+          label: groups.length > 1 ? `${gname} ${groups.length > 2 || rowsNeeded(groups) > 2 ? short : win}` : win,
+          rem: pct(w && w.remaining) ?? 0,
+          reset: str(w && w.resetLabel),
+          short: str(w && w.resetShort, 8),
+          pace: pct(w && w.pace),
+          over: Boolean(w && w.overPace),
+          runsOut: str(w && w.runsOutLabel),
+        });
+      }
+    }
+    return { mode: "detail", tool: detailTool, label: PLAN_LABEL[detailTool], rows: rows.slice(0, 4) };
+  }
+  const cols = PLAN_TOOL_ORDER.filter((tool) => byTool.has(tool)).map((tool) => {
+    const t = byTool.get(tool);
+    const groups = Array.isArray(t.groups) ? t.groups : [];
+    const g = groups[Math.max(0, Math.min(groups.length - 1, Number(t.primary) || 0))] || { windows: [] };
+    const ws = Array.isArray(g.windows) ? g.windows : [];
+    const h5 = ws.find((w) => w && w.kind === "5h");
+    const wk = ws.find((w) => w && w.kind === "week");
+    const b = t.binding && typeof t.binding === "object" ? t.binding : null;
+    return {
+      tool,
+      label: PLAN_LABEL[tool],
+      h5: h5 ? { rem: pct(h5.remaining) ?? 0 } : null,
+      week: wk ? { rem: pct(wk.remaining) ?? 0, pace: pct(wk.pace) } : null,
+      big: b ? pct(b.remaining) : null,
+      short: b ? str(b.resetShort, 8) : "",
+      over: Boolean(wk && wk.overPace),
+      stale: Boolean(t.stale),
+    };
+  });
+  return { mode: "summary", cols };
+}
+
+/** Fuel key press cycles: summary → Claude → Codex → Gemini → summary. */
+function nextFuelDetail(current, plan) {
+  const have = PLAN_TOOL_ORDER.filter(
+    (t) => plan && Array.isArray(plan.tools) && plan.tools.some((x) => x && x.tool === t),
+  );
+  if (!have.length) return null;
+  const i = current ? have.indexOf(current) : -1;
+  return i + 1 < have.length ? have[i + 1] : null;
 }
 
 /**
@@ -255,7 +333,7 @@ function meterRow(label, m) {
  *   → null            unknown widget / no board yet
  * Night rule: a gauge stays lit (dimmed) only when it is reporting a problem.
  */
-function widgetView(widget, board, night) {
+function widgetView(widget, board, night, opts) {
   if (!board || typeof board !== "object") return null;
   if (widget === "inbox") {
     const ib = board.inbox || {};
@@ -273,17 +351,13 @@ function widgetView(widget, board, night) {
     return { data };
   }
   if (widget === "fuel") {
-    if (night) return { off: true };
-    const f = board.fuel || {};
-    const rows = [
-      meterRow("Codex 5h", f.codex && f.codex.fiveHour),
-      meterRow("Codex week", f.codex && f.codex.week),
-      meterRow("Claude ctx", f.claude && f.claude.context),
-      meterRow("Codex ctx", f.codex && f.codex.context),
-    ]
-      .filter(Boolean)
-      .slice(0, 3);
-    return { data: { rows } };
+    const view = planWidgetData(board.plan, opts && opts.fuelDetail);
+    if (night) {
+      // At night the gauge only speaks up when a plan is nearly empty.
+      const low = view.cols ? view.cols.some((c) => c.big !== null && c.big < PLAN_LOW) : false;
+      return low ? { data: view, dim: true } : { off: true };
+    }
+    return { data: view };
   }
   if (widget === "health") {
     const h = board.health;
@@ -324,4 +398,7 @@ module.exports = {
   buildCardItem,
   buildRenderRequest,
   widgetView,
+  planWidgetData,
+  nextFuelDetail,
+  PLAN_LOW,
 };

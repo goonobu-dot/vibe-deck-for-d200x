@@ -270,8 +270,12 @@ let nightOn = false;
 /** Touch-to-wake: any press at night lights the whole deck for this long. */
 const NIGHT_WAKE_MS = 60_000;
 let nightWakeUntil = 0;
-/** Latest /board payload — lanes, inbox, fuel, health, night. */
+/** Latest /board payload — lanes, inbox, plan, health, night. */
 let board = null;
+/** Fuel key detail page ("claude" / "codex" / "gemini") and when it falls back. */
+const FUEL_DETAIL_MS = 10_000;
+let fuelDetail = null;
+let fuelDetailUntil = 0;
 
 /** base64 of a theme icon, cached per tool/id. "" when missing. */
 const iconCache = new Map();
@@ -961,9 +965,10 @@ function setNight(on) {
  * Health (background jobs). Painted from /board, diffed by content.
  */
 async function paintWidgets(b) {
+  if (fuelDetail && Date.now() >= fuelDetailUntil) fuelDetail = null;
   for (const meta of verbKeys.values()) {
     if (meta.kind !== "widget") continue;
-    const view = lanecards.widgetView(meta.widget, b, nightOn);
+    const view = lanecards.widgetView(meta.widget, b, nightOn, { fuelDetail });
     if (!view) continue;
     const key = JSON.stringify(view);
     if (lastWidgetKey.get(meta.actionid) === key) continue;
@@ -989,7 +994,15 @@ async function paintWidgets(b) {
     }
     client.setState([lanecards.buildCardItem(meta, parsed.format, parsed.data)]);
     lastWidgetKey.set(meta.actionid, key);
-    logChanged(`widget ${meta.widget}`, key.slice(0, 160));
+    // The fuel key's refill countdown changes every minute — log only the
+    // numbers that matter (page + % left), not every redraw.
+    const sig =
+      meta.widget === "fuel" && view.data
+        ? view.data.mode === "detail"
+          ? `detail ${view.data.tool}`
+          : (view.data.cols || []).map((c) => `${c.tool}:${c.big ?? "-"}`).join(" ") || "no data"
+        : key.slice(0, 160);
+    logChanged(`widget ${meta.widget}`, sig);
   }
 }
 
@@ -1390,6 +1403,20 @@ async function handleWidgetPress(widget) {
       1,
     );
     selectSession(next, focus, "inbox press");
+    return;
+  }
+  if (widget === "fuel") {
+    // Press: summary → Claude → Codex → Gemini → summary (each page 10 s).
+    const wasSummary = !fuelDetail;
+    fuelDetail = lanecards.nextFuelDetail(fuelDetail, board?.plan);
+    fuelDetailUntil = Date.now() + FUEL_DETAIL_MS;
+    if (wasSummary) {
+      requestJson(`${BRIDGE}/plan/refresh`, "POST").catch((err) =>
+        log("plan refresh failed", String(err)),
+      );
+    }
+    log("fuel press:", fuelDetail || "summary");
+    if (board) paintWidgets(board).catch((e) => log("paint error", String(e)));
     return;
   }
   if (widget === "health") {

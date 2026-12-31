@@ -454,15 +454,56 @@ test("widgetView inbox: severity order, next item, night rule", () => {
   assert.deepEqual(__lc.widgetView("inbox", doneOnly, true), { off: true });
 });
 
-test("widgetView fuel: up to 3 rows, reset kept, off at night", () => {
-  const b = { fuel: { codex: { fiveHour: { pct: 10.4 }, week: { pct: 0, reset: true }, context: { pct: 5 } }, claude: { context: { pct: 91 } } } };
-  assert.deepEqual(__lc.widgetView("fuel", b, false).data.rows, [
-    { label: "Codex 5h", pct: 10 },
-    { label: "Codex week", reset: true },
-    { label: "Claude ctx", pct: 91 },
-  ]);
-  assert.deepEqual(__lc.widgetView("fuel", {}, false).data.rows, []);
-  assert.deepEqual(__lc.widgetView("fuel", b, true), { off: true });
+const PLAN = {
+  tools: [
+    { tool: "claude", primary: 0, stale: false,
+      binding: { kind: "week", remaining: 38, resetShort: "4日" },
+      groups: [
+        { label: "Claude", windows: [{ kind: "week", remaining: 38, pace: 64, overPace: true, resetLabel: "1/4(月) 23時", resetShort: "4日", runsOutLabel: "1/2(土)1時" }] },
+        { label: "Fable", windows: [{ kind: "week", remaining: 100, pace: 64, overPace: false, resetLabel: "1/4(月) 23時", resetShort: "4日", runsOutLabel: "" }] },
+      ] },
+    { tool: "gemini", primary: 0, stale: false,
+      binding: { kind: "5h", remaining: 9, resetShort: "41分" },
+      groups: [{ label: "Gemini", windows: [
+        { kind: "5h", remaining: 9, pace: null, overPace: false, resetLabel: "あと41分", resetShort: "41分", runsOutLabel: "" },
+        { kind: "week", remaining: 80, pace: 98, overPace: false, resetLabel: "1/7(木) 8時", resetShort: "7日", runsOutLabel: "" },
+      ] }] },
+  ],
+};
+
+test("widgetView fuel: plan summary columns (order, 5h + week tubes, binding %), night only when low", () => {
+  const v = __lc.widgetView("fuel", { plan: PLAN }, false);
+  assert.equal(v.data.mode, "summary");
+  assert.deepEqual(v.data.cols.map((c) => c.tool), ["claude", "gemini"]);
+  const [cl, ge] = v.data.cols;
+  assert.equal(cl.h5, null);
+  assert.deepEqual(cl.week, { rem: 38, pace: 64 });
+  assert.equal(cl.big, 38);
+  assert.equal(cl.over, true);
+  assert.deepEqual(ge.h5, { rem: 9 });
+  assert.equal(ge.week.pace, 98);
+  assert.equal(ge.big, 9);
+  assert.equal(ge.short, "41分");
+  // Night: lit (dimmed) because Gemini is under 15 %; dark when every plan is fine.
+  assert.equal(__lc.widgetView("fuel", { plan: PLAN }, true).dim, true);
+  const fine = JSON.parse(JSON.stringify(PLAN));
+  fine.tools[1].binding.remaining = 50;
+  assert.deepEqual(__lc.widgetView("fuel", { plan: fine }, true), { off: true });
+  assert.deepEqual(__lc.widgetView("fuel", {}, false).data, { mode: "summary", cols: [] });
+});
+
+test("widgetView fuel: detail page rows, null pace stays null, press cycle", () => {
+  const d = __lc.widgetView("fuel", { plan: PLAN }, false, { fuelDetail: "claude" }).data;
+  assert.equal(d.mode, "detail");
+  assert.deepEqual(d.rows.map((r) => r.label), ["全体 週", "Fable 週"]);
+  assert.equal(d.rows[0].runsOut, "1/2(土)1時");
+  const g = __lc.widgetView("fuel", { plan: PLAN }, false, { fuelDetail: "gemini" }).data;
+  assert.deepEqual(g.rows.map((r) => r.label), ["5時間", "週"]);
+  assert.equal(g.rows[0].pace, null, "5h has no pace tick");
+  assert.equal(__lc.nextFuelDetail(null, PLAN), "claude");
+  assert.equal(__lc.nextFuelDetail("claude", PLAN), "gemini");
+  assert.equal(__lc.nextFuelDetail("gemini", PLAN), null);
+  assert.equal(__lc.nextFuelDetail(null, {}), null);
 });
 
 test("widgetView health: unknown, ok, failing; lit at night only when failing", () => {

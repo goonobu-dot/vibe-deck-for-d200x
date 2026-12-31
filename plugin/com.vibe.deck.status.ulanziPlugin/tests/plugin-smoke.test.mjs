@@ -78,6 +78,16 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
             next: agentState === "needs_input" ? { tool: "claude", id: "sess-1", title: "S1", state: "needs_input" } : null,
           },
           fuel: { codex: { at: now, fiveHour: { pct: 40 } } },
+          plan: {
+            tools: [
+              { tool: "codex", primary: 0, stale: false, binding: { kind: "5h", remaining: 60, resetShort: "41分" },
+                groups: [{ label: "Codex", windows: [
+                  { kind: "5h", remaining: 60, pace: null, overPace: false, resetLabel: "あと41分", resetShort: "41分", runsOutLabel: "" },
+                  { kind: "week", remaining: 90, pace: 80, overPace: false, resetLabel: "1/6(水) 12時", resetShort: "6日", runsOutLabel: "" },
+                ] }] },
+            ],
+            errors: {},
+          },
           health: { ok: true, total: 2, failing: [] },
           night: { night, reason: night ? "manual" : "day" },
           updatedAt: now,
@@ -156,6 +166,24 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
             param: { widget: "inbox", icon: "inbox", name: "Inbox" },
           }),
         );
+        ws.send(
+          JSON.stringify({
+            cmd: "add",
+            uuid: "com.vibe.deck.status.verb",
+            actionid: "w2",
+            key: "1_2",
+            param: { widget: "fuel", icon: "fuel", name: "Fuel" },
+          }),
+        );
+        ws.pressFuel = () =>
+          ws.send(
+            JSON.stringify({
+              cmd: "run",
+              uuid: "com.vibe.deck.status.verb",
+              actionid: "w2",
+              param: { widget: "fuel", icon: "fuel", name: "Fuel" },
+            }),
+          );
         ws.pressLane = (n) =>
           ws.send(
             JSON.stringify({
@@ -217,6 +245,14 @@ test("plugin: mixed board, log only on state change, quiet lane select, night mo
     assert.ok(laneStateLines()[0].includes("2:codex/idle"), laneStateLines()[0]);
     // live gauge painted by the renderer (type 1 PNG)
     assert.ok(painted("w1", (i) => i.type === 1 && i.data.length > 500), "inbox gauge painted\n" + lines().join("\n"));
+    assert.ok(painted("w2", (i) => i.type === 1 && i.data.length > 500), "plan gauge painted");
+    assert.ok(lines().some((l) => l.includes("widget fuel") && l.includes("codex:60")), lines().join("\n"));
+    // Fuel press: asks the bridge for fresh numbers and flips to the Codex page.
+    wss.ws.pressFuel();
+    await sleep(500);
+    assert.ok(posts.includes("/plan/refresh"), posts.join(" "));
+    assert.ok(lines().some((l) => l.includes("fuel press: codex")), lines().join("\n"));
+    assert.ok(lines().some((l) => l.includes("widget fuel") && l.includes("detail codex")), lines().join("\n"));
 
     // tool switch arrives by long-poll and re-targets the control keys at once
     const t0 = Date.now();
