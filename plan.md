@@ -29,36 +29,34 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 押すと: 既読にする → コントロールキーをそのレーンのツールに向ける（バッジの演出なし）→ そのアプリを前面化（Cursor は `cursor://` ディープリンク）。空きレーンを押すと選択中ツールのアプリを前面化。
 （詳細は「2026-12-20: 監督デッキ」節）
 
-### Page 1 — WATCH（2026-12-20 改定。旧 CONTROL）
+### Page 1 — WATCH（2026-12-31 改定）
 
 | キー | 機能 | 実装 |
 |------|------|------|
-| 0_1 | Inbox（ライブゲージ） | plugin widget `inbox`（bridge `/board`）。要対応の件数。押すと次の1件へ移動 |
-| 1_1 | Continue | プロンプト貼り付け（Enter なし）「続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。」 |
-| 2_1 | Stop | plugin verb `stop` |
-| 3_1 | Diff | plugin verb `diff` |
-| 4_1 | New | plugin verb `new` |
-| 0_2 | Voice | plugin verb `voice` |
-| 1_2 | Fuel（ライブゲージ） | plugin widget `fuel`。全 AI の中で最初に尽きる枠を1つ表示。押すと最新の値を取り直す（2026-12-31） |
-| 2_2 | Health（ライブゲージ） | plugin widget `health`。押すと再チェック |
+| 0_1 | Claude Code（残量） | plugin widget `plan-claude` |
+| 1_1 | AG Gemini（残量） | `plan-ag-gemini` |
+| 2_1 | AG Claude/GPT（残量） | `plan-ag-claude` |
+| 3_1 | Codex（残量） | `plan-codex` |
+| 4_1 | Grok Build（残量） | `plan-grok` |
+| 0_2 | Inbox（ライブゲージ） | plugin widget `inbox`（bridge `/board`）。要対応の件数。押すと次の1件へ移動 |
+| 1_2 | Continue | プロンプト貼り付け（Enter なし）「続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。」 |
+| 2_2 | Stop | plugin verb `stop` |
 | 3_2 | （小窓予約） | `smallwindow.window`（ハードの細長バー=時計ウィジェットと重なるため、全ページで Background 予約。キーは置かない） |
 
 ※ページ移動は下段の物理ボタン（0_3/1_3）で行う（→Skills キーは小窓と重なるため廃止）。
 ※Accept / Reject / Mode は Page 4 へ、Terminal は Page 5 へ移動（理由は「2026-12-20」節）。
 
-### Page 2 — FUEL（2026-12-31 追加）
+### Page 2 — CONTROL（2026-12-31 改定）
 
-| キー | 表示 | 実装 |
+| キー | 機能 | 実装 |
 |------|------|------|
-| 0_1 | Claude Code | plugin widget `plan-claude` |
-| 1_1 | AG Gemini | `plan-ag-gemini` |
-| 2_1 | AG Claude/GPT | `plan-ag-claude` |
-| 3_1 | Codex | `plan-codex` |
-| 4_1 | Grok Build | `plan-grok` |
+| 0_1 | Diff | plugin verb `diff` |
+| 1_1 | New | plugin verb `new` |
+| 2_1 | Voice | plugin verb `voice` |
+| 3_1 | Health（ライブゲージ） | plugin widget `health`。押すと再チェック |
+| 4_1 | Fuel（ライブゲージ） | plugin widget `fuel`。全 AI の中で最初に尽きる枠を1つ表示。押すと最新の値を取り直す |
 | 0_2〜2_2 | （空き） | — |
 | 3_2 | （小窓予約） | Background |
-
-上段はレーン。下段の物理ボタン「次」を Watch から1回押すと開く。表示と取り方は「2026-12-31: Fuel ページ（1窓1AI）」節。
 
 ### Page 3 — SKILLS（system.text プロンプト・全ツール同一）
 
@@ -116,7 +114,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 | codex | Goal（text `/goal ` **Enterなし**＝ゴールを入力して Return, icon goal） | History（hotkey ⌘G, icon history） | Panel（hotkey ⌘J, icon panel） |
 | cursor | NextDiff（hotkey ⌥↓, icon hunknext） | PrevDiff（hotkey ⌥↑, icon hunkprev） | Queue（hotkey ⌃Return, icon queue） |
 
-配線: `layout-spec.mjs` の `PAGES` に5ページ目として定義（2026-12-31 の Fuel ページ追加後の番号）。`wire-deck.mjs` の `ensurePageCount`（旧 ensureThirdPage の汎用化）が `PAGES.length` にページ数を揃える（既存ページ UUID は不変・冪等）。上段レーン・下段物理ボタン・ダイヤル・3_2 Background は既存ページと同一。新アイコン id: goal / continue / fixall / testall / ship / compact / session / pickel / history / panel / hunknext / hunkprev / queue（generate-tool-themes.py で3テーマ生成）。
+配線: `layout-spec.mjs` の `PAGES` に5ページ目として定義（2026-12-31 の Page 2 追加後の番号）。`wire-deck.mjs` の `ensurePageCount`（旧 ensureThirdPage の汎用化）が `PAGES.length` にページ数を揃える（既存ページ UUID は不変・冪等）。上段レーン・下段物理ボタン・ダイヤル・3_2 Background は既存ページと同一。新アイコン id: goal / continue / fixall / testall / ship / compact / session / pickel / history / panel / hunknext / hunkprev / queue（generate-tool-themes.py で3テーマ生成）。
 
 ### ダイヤル（全ページ共通。Encoder Actions に配線）
 
@@ -149,13 +147,13 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 **変更の要点**
 - **上段5レーンを4ツール混在に**。要対応（質問・エラー・未読の完了）と実行中は5枠に収まる限り常に表示し、空きを待機中で埋める。各カード右上にツール名タグ。
-- **Page 1 を Watch に改名**: 中段 Inbox / Continue / Stop / Diff / New、下段 Voice / Fuel / Health（3_2 は時計の予約のまま）。
+- **Page 1 を Watch に改名**: 中段 Inbox / Continue / Stop / Diff / New、下段 Voice / Fuel / Health（3_2 は時計の予約のまま）。〔2026-12-31 に配置を変更。上の表が現在の配置〕
 - **Page 4**: Accept / Reject / Mode / Refresh / Model。Tool / Settings / Help キーを削除。**Page 5**: 1_1 は Terminal（Continue は Page 1 へ）。
 - **夜間モード**、設定ファイル、bridge の新API。
 
 **Inbox**（ライブゲージ）: 要対応の件数。質問があれば橙、エラーがあれば赤、未読の完了だけなら緑、0件なら暗い灰色で「0 all clear」。次の1件のツール名とタイトルを表示。押すと次の1件へ（順序: 質問 → エラー → 未読の完了、各グループ内は古い順）。既読にし、コントロールキーをそのツールに向け、アプリを前面化。
 **Continue**: 選択中ツールへ定型文を貼る（Enter なし。Return か右ダイヤル押し込みで送信）。
-**Fuel**（サブスク残量・2026-12-31 改定）: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 2（Fuel）。下の「2026-12-31: Fuel ページ（1窓1AI）」節を参照。
+**Fuel**（サブスク残量・2026-12-31 改定）: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 1 の中段。このキーは Page 2。下の「2026-12-31: 残量キー（1窓1AI）」節を参照。
 **Health**（ライブゲージ）: 緑「OK n/n jobs」または赤「NG k」＋最初に失敗した検査の名前と理由。押すと今すぐ再検査。既定の検査: ダイヤルキー常駐（launchd `com.vibe.deck.dialhotkeys` が動作中）と second-brain 週次整理ログ（`~/Projects/second-brain/ledger/curation-log.md` の最新 `- YYYY-MM-DD` 行が14日以内）。後者は、週次クラウドジョブが2か月消えたまま気づかれなかった事故の再発防止。
 
 **判断と理由**
@@ -168,7 +166,7 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 - **左ダイヤルの意味**: 選択中ツール（コントロールキーの向き先）だけを切り替える。レーンは全ツールを映すので変わらない。レーン押下・Inbox 押下も選択中ツールを変える（`POST /tool/set?quiet=1` でバッジ演出なし）。
 - **Health は読み取り専用**: ユーザー定義のコマンドは一切実行しない（launchd の状態・ログの日付・ファイルの更新時刻を読むだけ）。
 
-**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。Fuel と Page 2 の残量キーは、その枠が15%未満のときだけ減光して残す。それ以外（コントロールキーなど）は黒。オンになる条件: 設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。`quiet.py` への追従は `"followQuiet": true` のときだけ（〔2026-12-20 同日改定〕当初は既定で追従していたが、quiet.py は昼の遠隔操作中も12〜24時間見張るため、朝から操作キーが黒いままになり「デッキが反応しない」と見えた）。**触れば起きる**: 夜間モード中にキーを押すと60秒だけ全キーが点く。黒かったキーの1押し目は起こすだけで何も送らない（見えないキーを誤爆させない）。灯っている質問・エラーのレーンは1押し目から動く。
+**夜間モード**: 要対応以外は消灯。質問・エラーのレーンだけ減光して残す。Inbox は質問かエラーがあるときだけ減光して残す。Health は失敗があるときだけ減光して残す。Fuel と Page 1 の残量キーは、その枠が15%未満のときだけ減光して残す。それ以外（コントロールキーなど）は黒。オンになる条件: 設定ファイルのスケジュール、または手動 `POST /night?mode=on|off|auto`。`quiet.py` への追従は `"followQuiet": true` のときだけ（〔2026-12-20 同日改定〕当初は既定で追従していたが、quiet.py は昼の遠隔操作中も12〜24時間見張るため、朝から操作キーが黒いままになり「デッキが反応しない」と見えた）。**触れば起きる**: 夜間モード中にキーを押すと60秒だけ全キーが点く。黒かったキーの1押し目は起こすだけで何も送らない（見えないキーを誤爆させない）。灯っている質問・エラーのレーンは1押し目から動く。
 
 **設定ファイル**（任意）: `~/Library/Application Support/Vibe Deck/settings.json`（自動で再読込・再起動不要）。
 
@@ -187,11 +185,13 @@ Claude Code / Codex / Cursor の3ツールで**操作端を完全共通化**す�
 
 **bridge の新API**: `GET /board`（混在レーン・inbox・fuel・health・plan・night）、`POST /ack?tool=&id=`、`POST /night?mode=on|off|auto`、`POST /health/recheck`、`POST /plan/refresh`、`POST /tool/set?tool=&quiet=1`。POST は `X-Vibe-Deck: 1` 必須。
 
-### 2026-12-31: Fuel ページ（1窓1AI）
+### 2026-12-31: 残量キー（1窓1AI）
 
 **なぜ**: 1つのキーに3社をまとめた Fuel は小さくて読めなかった。ユーザーから「1窓に1AI」で、Claude Code・Antigravity・Codex・Grok Build の順に並べてほしいと要望があった。Antigravity は枠が2つ（Gemini 系／Claude・GPT 系）あるのでキーも2つ。これに伴い Skills / System / Commands は Page 3 / 4 / 5 になった（本書の以前の節のページ番号も新しい番号に直してある）。
 
-Watch から「次のページ」ボタンを1回押すと開きます。中段に **1窓に1AI** で、各サブスクの残りを大きく表示します。上段はいつもの5レーン、下段3キーは空き、右端は小窓バー（時計）です。Antigravity は枠が2つ（Gemini 系／Claude・GPT 系）に分かれているので、キーも2つです。
+**同日の配置換え**: 残量キーはメインの Page 1（Watch）の中段に置く。全 AI の残量を1画面で見たいという要望と、デッキが主に「見るもの」になったこと（12/20〜12/31 のキー押下は3回）が理由。Inbox / Continue / Stop は Page 1 の下段に残し、Diff / New / Voice / Health / Fuel は Page 2（Control）へ移した。
+
+メインの Page 1（Watch）の中段に **1窓に1AI** で、各サブスクの残りを大きく表示します。全 AI の残量が1画面で見えます。上段はいつもの5レーン、下段は Inbox / Continue / Stop、右端は小窓バー（時計）です。Antigravity は枠が2つ（Gemini 系／Claude・GPT 系）に分かれているので、キーも2つです。
 
 | キー | 表示する AI（枠） |
 |------|------------------|
@@ -209,7 +209,7 @@ Watch から「次のページ」ボタンを1回押すと開きます。中段�
 - **取り方**（どれも費用0・ログイン情報は読まない）: Claude=`claude -p /usage`（空のフォルダで、プロジェクト内の設定だけを読んで実行＝フックは動かない）、Codex=`codex app-server` の `account/rateLimits/read`、Antigravity=`agy usage --json`。Claude は10分、ほかは5分ごと。Cursor は月額の請求制で5時間・週の枠が無く、使用量のコマンドも無いため出しません
 - **夜間モード**: その枠が15%未満のキーだけ減光して残り、ほかは消灯
 
-**Page 1 の Fuel キー**: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 2（Fuel）。3列の要約と詳細の順送りは廃止。
+**Page 2 の Fuel キー**: 全 AI の中で**いちばん先に尽きる枠**を1つだけ表示（「いちばん少ない」・AI 名・残り%・「5時間／週」と回復か尽きる日時・バー）。押すと最新の値を取り直す。AI ごとの一覧は Page 1 の中段。3列の要約と詳細の順送りは廃止。
 
 **bridge**: `POST /plan/refresh`（`X-Vibe-Deck: 1` 必須）。`GET /board` は `plan` を含む。
 

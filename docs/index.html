@@ -482,8 +482,8 @@
         </div>
         <div class="feat" style="--fa:var(--st-done)">
           <h3><span class="en">Supervisor deck</span><span class="ja">監督デッキ</span></h3>
-          <p><span class="en">Agents now run on their own, so the deck is built for supervising, not approving. Page 1 (“Watch”) has an <b>Inbox</b> gauge (how many things need you — orange = question, red = error, green = unread finish; press to jump to the next one), <b>Continue</b> (pastes “keep going until it is done”, never presses Enter), <b>Stop</b>, <b>Diff</b>, <b>New</b>, <b>Voice</b>, a <b>Fuel</b> gauge (the one subscription quota that runs out first across all AIs; press to fetch fresh numbers; Page 2 lists them one AI per key) and a <b>Health</b> gauge (read-only checks of your background jobs, e.g. the weekly second-brain curation log). The five lanes mix all four tools, stay put (a session keeps its key) and carry a small tool-name tag. <b>Night mode</b> darkens everything except questions and errors; it turns on by a schedule or <code>POST /night</code> (following <code>quiet.py</code> is opt-in), and any press wakes the deck for 60 s. Optional settings: <code>~/Library/Application Support/Vibe Deck/settings.json</code>.</span>
-          <span class="ja">AI が自走するようになったので、デッキの役目を「承認」から「監督」に変えました。Page 1「Watch」には、<b>Inbox</b>（自分に用があるものの件数。橙=質問・赤=エラー・緑=未読の完了。押すと次の1件へ）、<b>Continue</b>（「続きを完了まで進めて」を貼る。Enter は送りません）、<b>Stop</b>・<b>Diff</b>・<b>New</b>・<b>Voice</b>、<b>Fuel</b>（全 AI の中でいちばん先に尽きる枠を1つ表示。押すと取り直し。AI ごとの一覧は Page 2）、<b>Health</b>（常駐ジョブの読み取り専用チェック。例: second-brain の週次整理ログ）が並びます。上段5レーンは4ツール混在で、セッションは自分のキーを保ち（並べ替えません）、右上にツール名が付きます。<b>夜間モード</b>は質問とエラー以外を消灯し、時間帯か <code>POST /night</code> で切り替わり（<code>quiet.py</code> への追従は設定でオンにしたときだけ）、どれかのキーを押すと60秒だけ全部点きます。任意の設定ファイルは <code>~/Library/Application Support/Vibe Deck/settings.json</code>。</span></p>
+          <p><span class="en">Agents now run on their own, so the deck is built for supervising, not approving. Page 1 (“Watch”) shows every AI's remaining quota on one screen, one AI per key, with an <b>Inbox</b> gauge (how many things need you — orange = question, red = error, green = unread finish; press to jump to the next one), <b>Continue</b> (pastes “keep going until it is done”, never presses Enter) and <b>Stop</b> below. Page 2 (“Control”) has <b>Diff</b>, <b>New</b>, <b>Voice</b>, a <b>Health</b> gauge (read-only checks of your background jobs, e.g. the weekly second-brain curation log) and a <b>Fuel</b> gauge (the one quota that runs out first; press to fetch fresh numbers). The five lanes mix all four tools, stay put (a session keeps its key) and carry a small tool-name tag. <b>Night mode</b> darkens everything except questions and errors; it turns on by a schedule or <code>POST /night</code> (following <code>quiet.py</code> is opt-in), and any press wakes the deck for 60 s. Optional settings: <code>~/Library/Application Support/Vibe Deck/settings.json</code>.</span>
+          <span class="ja">AI が自走するようになったので、デッキの役目を「承認」から「監督」に変えました。Page 1「Watch」は、全 AI の残量を1画面に1窓1AIで並べ、下段に <b>Inbox</b>（自分に用があるものの件数。橙=質問・赤=エラー・緑=未読の完了。押すと次の1件へ）、<b>Continue</b>（「続きを完了まで進めて」を貼る。Enter は送りません）、<b>Stop</b> を置きます。Page 2「Control」は <b>Diff</b>・<b>New</b>・<b>Voice</b>、<b>Health</b>（常駐ジョブの読み取り専用チェック。例: second-brain の週次整理ログ）、<b>Fuel</b>（いちばん先に尽きる枠を1つ表示。押すと取り直し）です。上段5レーンは4ツール混在で、セッションは自分のキーを保ち（並べ替えません）、右上にツール名が付きます。<b>夜間モード</b>は質問とエラー以外を消灯し、時間帯か <code>POST /night</code> で切り替わり（<code>quiet.py</code> への追従は設定でオンにしたときだけ）、どれかのキーを押すと60秒だけ全部点きます。任意の設定ファイルは <code>~/Library/Application Support/Vibe Deck/settings.json</code>。</span></p>
         </div>
         <div class="feat" style="--fa:var(--st-think)">
           <h3><span class="en">5 dynamic lane cards</span><span class="ja">5枚の動的レーンカード</span></h3>
@@ -522,7 +522,7 @@
       <div class="deck-controls">
         <div class="seg" role="group" aria-label="Deck page">
           <button type="button" data-page="1" aria-pressed="true">Page 1 · WATCH</button>
-          <button type="button" data-page="2" aria-pressed="false">Page 2 · FUEL</button>
+          <button type="button" data-page="2" aria-pressed="false">Page 2 · CONTROL</button>
           <button type="button" data-page="3" aria-pressed="false">Page 3 · SKILLS</button>
           <button type="button" data-page="4" aria-pressed="false">Page 4 · SYSTEM</button>
         </div>
@@ -551,32 +551,32 @@
 
           <!-- PAGE 1 -->
           <div class="pageset" data-page="1" aria-hidden="true">
-            <p class="rowlab"><span class="en">Middle row — watch</span><span class="ja">中段 — 監督</span></p>
-            <div class="krow">
-              <div class="key gauge g-q"><span class="kl">Inbox</span><span class="gv">2</span></div>
-              <div class="key"><span class="kg">⏵</span><span class="kl">Continue</span></div>
-              <div class="key"><span class="kg">■</span><span class="kl">Stop</span><span class="gd"><i class="g-think"></i><i class="g-input"></i></span></div>
-              <div class="key"><span class="kg">±</span><span class="kl">Diff</span></div>
-              <div class="key"><span class="kg">+</span><span class="kl">New</span></div>
-            </div>
-            <p class="rowlab"><span class="en">Bottom row — voice, gauges + widget</span><span class="ja">下段 — 音声・ゲージ＋小窓</span></p>
-            <div class="krow" style="margin-bottom:0">
-              <div class="key"><span class="kg">🎙</span><span class="kl">Voice</span></div>
-              <div class="key gauge"><span class="bars"><i></i><i class="w"></i><i></i></span><span class="kl">Fuel</span></div>
-              <div class="key gauge g-ok"><span class="gv">OK</span><span class="kl">Health</span></div>
-              <div class="widget" id="clock1">--:--</div>
-            </div>
-          </div>
-
-          <!-- PAGE 2 -->
-          <div class="pageset" data-page="2" aria-hidden="true">
-            <p class="rowlab"><span class="en">Middle row — fuel, one AI per key</span><span class="ja">中段 — 残量（1窓1AI）</span></p>
+            <p class="rowlab"><span class="en">Middle row — quota left, one AI per key</span><span class="ja">中段 — 残量（1窓1AI）</span></p>
             <div class="krow">
               <div class="key gauge"><span class="bars"><i></i><i class="w"></i></span><span class="kl">Claude Code</span></div>
               <div class="key gauge"><span class="bars"><i></i><i class="w"></i></span><span class="kl">AG Gemini</span></div>
               <div class="key gauge"><span class="bars"><i></i><i class="w"></i></span><span class="kl">AG Claude/GPT</span></div>
               <div class="key gauge"><span class="bars"><i></i><i class="w"></i></span><span class="kl">Codex</span></div>
               <div class="key"><span class="kg">—</span><span class="kl">Grok Build</span></div>
+            </div>
+            <p class="rowlab"><span class="en">Bottom row — notice, continue, stop + widget</span><span class="ja">下段 — 気づく・続ける・止める＋小窓</span></p>
+            <div class="krow" style="margin-bottom:0">
+              <div class="key gauge g-q"><span class="kl">Inbox</span><span class="gv">2</span></div>
+              <div class="key"><span class="kg">⏵</span><span class="kl">Continue</span></div>
+              <div class="key"><span class="kg">■</span><span class="kl">Stop</span><span class="gd"><i class="g-think"></i><i class="g-input"></i></span></div>
+              <div class="widget" id="clock1">--:--</div>
+            </div>
+          </div>
+
+          <!-- PAGE 2 -->
+          <div class="pageset" data-page="2" aria-hidden="true">
+            <p class="rowlab"><span class="en">Middle row — control</span><span class="ja">中段 — 操作</span></p>
+            <div class="krow">
+              <div class="key"><span class="kg">±</span><span class="kl">Diff</span></div>
+              <div class="key"><span class="kg">+</span><span class="kl">New</span></div>
+              <div class="key"><span class="kg">🎙</span><span class="kl">Voice</span></div>
+              <div class="key gauge g-ok"><span class="gv">OK</span><span class="kl">Health</span></div>
+              <div class="key gauge"><span class="bars"><i></i><i class="w"></i><i></i></span><span class="kl">Fuel</span></div>
             </div>
             <p class="rowlab"><span class="en">Bottom row — empty + widget</span><span class="ja">下段 — 空き＋小窓</span></p>
             <div class="krow" style="margin-bottom:0">
@@ -662,7 +662,7 @@
           <span class="en"><b>Lane cards are live:</b> on the real deck each lane is a full-colour card showing the state label, elapsed time, and session name (Claude Code = session title, Codex = thread name or its start time, Cursor = project folder name), plus the pending approval while orange. Pressing a lane marks it read, points the control keys at that tool and focuses its app; each card has a small tool-name tag (a colour would clash with the state colours). <b>Guard dots:</b> the small dots on Accept / Reject / Stop show which lane states arm that key — orange arms Accept / Reject (switch the profile to Cursor above and a green dot appears: Cursor also fires on Done), blue + orange arm Stop; the Accept key (now on Page 4) blinks orange (Armed) while the active tool has a question, and a guard-blocked press answers with a warning sound and a red flash. The slim bar at the bottom right is the built-in widget window (clock), not a key. Skill keys type a prompt opening into the chat box — they never auto-send.</span>
           <span class="ja"><b>レーンは動的カード:</b> 実機では各レーンが全面1色のカードになり、状態ラベル・経過時間・セッション名（Claude Code=セッションタイトル / Codex=スレッド名か開始日時 / Cursor=プロジェクトフォルダ名）、橙のときは承認内容まで表示します。押すと既読化＋コントロールキーをそのツールに向ける＋アプリ前面化（右上の小さな文字がツール名。ツール色は状態色と紛らわしいため文字にしています）。<b>ガードドット:</b> Accept / Reject / Stop の下の小さな点は「どの状態でそのキーが発火するか」を示します。橙で Accept / Reject が有効（上のプロファイルを Cursor にすると緑の点が増えます＝Cursor は Done でも有効）、Stop は青＋橙。選んでいるツールに質問がある間は Page 4 の Accept キーがオレンジ点滅（Armed）し、ガードに阻止された押下は警告音＋赤フラッシュで知らせます。下段右端の細長い表示は本体の小窓ウィジェット（時計）でキーではありません。Skills キーはプロンプト冒頭を入力するだけで、送信はしません。</span>
         </p>
-        <p class="deck-note"><span class="en"><b>Page 2 — Fuel</b> (one press of “next” from Watch): one AI per key — Claude Code, Antigravity Gemini, Antigravity Claude/GPT (two separate quotas), Codex, Grok Build. Each shows the % left per window (5時間 = 5-hour, 週 = weekly), a bar, and the refill (回復) time; the white tick on the weekly bar marks an even pace, and when you are over it an amber “尽きる” (projected empty time) appears. Green ≥ 40&nbsp;%, amber 15–39&nbsp;%, red &lt; 15&nbsp;% (dark red key); an over-pace window is amber unless under 15&nbsp;%. Claude Code currently shows only the weekly window plus the Fable-only weekly quota. Grok Build shows “—” because its usage is only behind the app’s sign-in. Press any key to fetch fresh numbers (once per 30&nbsp;s). At night only quotas under 15&nbsp;% stay lit. Read at $0 without touching tokens; Cursor (monthly billing) is not shown.</span><span class="ja"><b>Page 2 — Fuel</b>（Watch から「次」を1回）: 1窓1AIで Claude Code / Antigravity Gemini / Antigravity Claude/GPT（枠が2つ）/ Codex / Grok Build。枠（5時間・週）ごとに残り%・バー・回復日時を表示します。週のバーの白い目盛りは均等ペースの目安で、下回ると黄色の「尽きる 日時」に変わります。残り40%以上=緑・15〜39%=黄・15%未満=赤（キーも暗い赤）。ペースが速い枠は15%以上なら黄。Claude Code は今は週の枠と Fable 専用の週枠だけです。Grok Build は使用量がアプリのログインの内側にしか無いため「—」です。どのキーも押すと取り直します（30秒に1回まで）。夜は15%未満の枠だけ点きます。費用0・ログイン情報は読みません。Cursor（月額請求）は表示しません。</span></p>
+        <p class="deck-note"><span class="en"><b>Page 1 — quota keys</b> (every AI on one screen): one AI per key — Claude Code, Antigravity Gemini, Antigravity Claude/GPT (two separate quotas), Codex, Grok Build. Each shows the % left per window (5時間 = 5-hour, 週 = weekly), a bar, and the refill (回復) time; the white tick on the weekly bar marks an even pace, and when you are over it an amber “尽きる” (projected empty time) appears. Green ≥ 40&nbsp;%, amber 15–39&nbsp;%, red &lt; 15&nbsp;% (dark red key); an over-pace window is amber unless under 15&nbsp;%. Claude Code currently shows only the weekly window plus the Fable-only weekly quota. Grok Build shows “—” because its usage is only behind the app’s sign-in. Press any key to fetch fresh numbers (once per 30&nbsp;s). At night only quotas under 15&nbsp;% stay lit. Read at $0 without touching tokens; Cursor (monthly billing) is not shown.</span><span class="ja"><b>Page 1 — 残量キー</b>（全 AI を1画面で）: 1窓1AIで Claude Code / Antigravity Gemini / Antigravity Claude/GPT（枠が2つ）/ Codex / Grok Build。枠（5時間・週）ごとに残り%・バー・回復日時を表示します。週のバーの白い目盛りは均等ペースの目安で、下回ると黄色の「尽きる 日時」に変わります。残り40%以上=緑・15〜39%=黄・15%未満=赤（キーも暗い赤）。ペースが速い枠は15%以上なら黄。Claude Code は今は週の枠と Fable 専用の週枠だけです。Grok Build は使用量がアプリのログインの内側にしか無いため「—」です。どのキーも押すと取り直します（30秒に1回まで）。夜は15%未満の枠だけ点きます。費用0・ログイン情報は読みません。Cursor（月額請求）は表示しません。</span></p>
         <p class="deck-note"><span class="en"><b>Page 5 — Commands</b> (not shown in the diagram above): Goal / Terminal / FixAll / TestAll / Ship — four shared autonomous-run prompts typed into the chat (never auto-sent) plus the Terminal toggle (Continue moved to Page 1), plus a per-tool zone: Claude Code <code>/compact</code> · session switch · element pick, Codex <code>/goal</code> · history · panel, Cursor next/prev diff hunk · queue message. See the manual for the full key map.</span><span class="ja"><b>Page 5 — Commands</b>（上の図には未掲載）: Goal / Terminal / FixAll / TestAll / Ship（Terminal 以外の4つは全ツール共通の自走プロンプトで、入力のみ・自動送信なし。Terminal は ⌃` でターミナル開閉。Continue は Page 1 へ移動）と、ツール固有ゾーン（Claude Code: /compact・セッション切替・要素ピック / Codex: /goal・履歴・パネル / Cursor: 差分ハンク移動・メッセージのキュー）。詳細は取扱説明書を参照。</span></p>
       </div>
     </div>

@@ -4,7 +4,7 @@
       "Actions": {
         "2_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "ea8e172d-d911-425b-9a9e-da4161b606b7",
+          "ActionID": "7320c9bb-bb7f-46ca-b2a2-7381940f97b8",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -37,7 +37,7 @@
         },
         "3_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "dc3c61d5-bf7e-4379-845e-0824b2f0de85",
+          "ActionID": "d8cfcc6a-dbe0-4e88-8cec-116e4493cbca",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -70,7 +70,7 @@
         },
         "4_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "6b1791f7-7b75-4995-b602-28fe3d301c91",
+          "ActionID": "f99d11f9-7f57-42ec-be15-db43a356a72c",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -108,7 +108,7 @@
       "Actions": {
         "0_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "de512f9f-4946-4697-9df4-04156f77c2b0",
+          "ActionID": "f1e9d9a6-2a8c-4bde-8165-599fb52b87db",
           "ActionParam": {
             "slot": 1
           },
@@ -130,7 +130,7 @@
         },
         "1_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "5e3a3407-a838-4262-b253-823fca4a1292",
+          "ActionID": "5fa9c356-e43c-4ec4-91c8-707a44f0acef",
           "ActionParam": {
             "slot": 2
           },
@@ -152,7 +152,7 @@
         },
         "2_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "96af1c18-1bd1-4d10-824c-a1cd74d71af9",
+          "ActionID": "b05595c8-564a-442d-bfd9-140eb8405058",
           "ActionParam": {
             "slot": 3
           },
@@ -174,7 +174,7 @@
         },
         "3_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "461b7d0a-ce05-4a8f-af47-002e65899f13",
+          "ActionID": "fc3569fb-eaca-4251-a721-36d408fbca6c",
           "ActionParam": {
             "slot": 4
           },
@@ -196,7 +196,7 @@
         },
         "4_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "b8780d6f-d5f4-4c85-b6ff-0efbd36eda29",
+          "ActionID": "dddb50f6-7cca-4b9a-b3e7-eb72d8af3112",
           "ActionParam": {
             "slot": 5
           },
@@ -218,7 +218,7 @@
         },
         "0_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "16fdc14c-13ea-47c4-a4cb-7386e8c59455",
+          "ActionID": "a93bab22-5d7e-485f-b50b-ae8f04ce3ad6",
           "ActionParam": {
             "widget": "plan-claude",
             "icon": "fuel",
@@ -242,7 +242,7 @@
         },
         "1_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "3a123a02-44e7-49f5-ba87-32369597d061",
+          "ActionID": "f8999b90-e2ac-4b01-a80d-212da7e0cfb2",
           "ActionParam": {
             "widget": "plan-ag-gemini",
             "icon": "fuel",
@@ -266,7 +266,7 @@
         },
         "2_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "eaac593e-a8c3-4554-a6e7-f758ca784d0a",
+          "ActionID": "54b317eb-882a-4010-bd18-fe89b6761d9a",
           "ActionParam": {
             "widget": "plan-ag-claude",
             "icon": "fuel",
@@ -290,7 +290,7 @@
         },
         "3_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "17b7f791-6c55-4b98-804b-813282310af0",
+          "ActionID": "6c04e82d-ebec-47e8-b5a9-4bb6862e7516",
           "ActionParam": {
             "widget": "plan-codex",
             "icon": "fuel",
@@ -314,7 +314,7 @@
         },
         "4_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "b4aa988f-e777-480b-8a05-dccb9800e530",
+          "ActionID": "35fe240a-cbc4-4cfe-a5af-7ad76feb25f5",
           "ActionParam": {
             "widget": "plan-grok",
             "icon": "fuel",
@@ -336,9 +336,83 @@
             }
           ]
         },
+        "0_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "0a949fd5-347d-472d-bab2-c8c8911ccaf2",
+          "ActionParam": {
+            "widget": "inbox",
+            "icon": "inbox",
+            "name": "Inbox"
+          },
+          "LinkedTitle": false,
+          "Name": "Inbox",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_inbox.png",
+              "Text": ""
+            }
+          ]
+        },
+        "1_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "5dcb19c7-d6c3-46c2-a809-44493ab7ddf1",
+          "ActionParam": {
+            "kind": "text",
+            "text": "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
+            "enter": false,
+            "icon": "continue",
+            "name": "Continue"
+          },
+          "LinkedTitle": false,
+          "Name": "Continue",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_continue.png",
+              "Text": ""
+            }
+          ]
+        },
+        "2_2": {
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "ccd72223-5c7e-4783-9648-f198ea2b9508",
+          "ActionParam": {
+            "verb": "stop",
+            "icon": "stop",
+            "name": "Stop"
+          },
+          "LinkedTitle": false,
+          "Name": "Stop",
+          "Plugin": {
+            "Name": "Vibe Deck Status",
+            "UUID": "com.vibe.deck.status",
+            "Version": "1.2.0"
+          },
+          "State": 0,
+          "ViewParam": [
+            {
+              "Icon": "",
+              "IconRel": "Images/theme_claude_stop.png",
+              "Text": ""
+            }
+          ]
+        },
         "3_2": {
           "Action": "com.ulanzi.ulanzideck.smallwindow.window",
-          "ActionID": "c462f835-0091-4c95-be09-b0451dea7da2",
+          "ActionID": "96fdf766-b81d-420a-b08f-904977cec366",
           "ActionParam": {
             "SmallViewMode": 1
           },
@@ -356,7 +430,7 @@
         },
         "0_3": {
           "Action": "com.ulanzi.ulanzideck.page.prev",
-          "ActionID": "b2aadcc4-0823-486a-bb85-aad29da03b73",
+          "ActionID": "b0a78d21-c4ec-4445-aa48-f36bfd9f8b4b",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "上一页",
@@ -377,7 +451,7 @@
         },
         "1_3": {
           "Action": "com.ulanzi.ulanzideck.page.next",
-          "ActionID": "26e60862-2a0b-486d-8281-481e53e7e533",
+          "ActionID": "9fae214a-304c-41f8-8d79-3886761ae11a",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "下一页",
@@ -401,5 +475,5 @@
     }
   ],
   "Icon": "",
-  "Name": "Fuel"
+  "Name": "Watch"
 }

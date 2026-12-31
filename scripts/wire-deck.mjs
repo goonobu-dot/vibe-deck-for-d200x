@@ -480,7 +480,7 @@ function main() {
   }
 
   console.log(
-    `\nDone. Restart Ulanzi Studio once. Profile "${DECK_PROFILE}": y0=agents / P1 watch / P2 fuel / P3 skills / P4 system / P5 commands; dials=tool·session·select.`,
+    `\nDone. Restart Ulanzi Studio once. Profile "${DECK_PROFILE}": y0=agents / P1 watch / P2 control / P3 skills / P4 system / P5 commands; dials=tool·session·select.`,
   );
 }
 

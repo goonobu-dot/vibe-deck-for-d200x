@@ -88,39 +88,43 @@ export const HELP_HOTKEYS = Object.freeze({
 export const PAGES = Object.freeze([
   {
     // 2026-12-20: agents now run on their own (auto modes) — the deck's job
-    // moved from approving to supervising. Page 1 = notice, check, send on.
+    // moved from approving to supervising.
+    // 2026-12-31: the user wants every AI's subscription quota on ONE screen,
+    // one AI per key, in this order: Claude Code, Antigravity (two separate
+    // quotas: Gemini models / Claude+GPT models), Codex, Grok Build. The
+    // deck is now mostly watched — 3 key presses in 11 days (12-20..12-31) —
+    // so the middle row became the quota row; Inbox / Continue / Stop stay
+    // on this page, the rest moved to Page 2.
     name: "Watch",
-    keys: {
-      "0_1": { type: "widget", widget: "inbox", icon: "inbox", name: "Inbox" },
-      "1_1": {
-        type: "prompt",
-        name: "Continue",
-        icon: "continue",
-        text: "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
-      },
-      "2_1": { type: "verb", verb: "stop", icon: "stop", name: "Stop" },
-      "3_1": { type: "verb", verb: "diff", icon: "diff", name: "Diff" },
-      "4_1": { type: "verb", verb: "new", icon: "new", name: "New" },
-      "0_2": { type: "verb", verb: "voice", icon: "voice", name: "Voice" },
-      "1_2": { type: "widget", widget: "fuel", icon: "fuel", name: "Fuel" },
-      "2_2": { type: "widget", widget: "health", icon: "health", name: "Health" },
-      // 3_2 sits under the hardware small-window strip (clock) — a key icon
-      // there is painted over by the widget, so the slot stays reserved.
-      "3_2": { type: "background", name: "Background" },
-    },
-  },
-  {
-    // 2026-12-31: subscription limits, ONE AI PER KEY (a 3-in-1 key was too
-    // small to read). Order is the user's: Claude Code, Antigravity (its two
-    // separate quotas: Gemini models / Claude+GPT models), Codex, Grok Build.
-    // One press of the stock "next page" button from Watch.
-    name: "Fuel",
     keys: {
       "0_1": { type: "widget", widget: "plan-claude", icon: "fuel", name: "Claude Code" },
       "1_1": { type: "widget", widget: "plan-ag-gemini", icon: "fuel", name: "AG Gemini" },
       "2_1": { type: "widget", widget: "plan-ag-claude", icon: "fuel", name: "AG Claude/GPT" },
       "3_1": { type: "widget", widget: "plan-codex", icon: "fuel", name: "Codex" },
       "4_1": { type: "widget", widget: "plan-grok", icon: "fuel", name: "Grok Build" },
+      "0_2": { type: "widget", widget: "inbox", icon: "inbox", name: "Inbox" },
+      "1_2": {
+        type: "prompt",
+        name: "Continue",
+        icon: "continue",
+        text: "続きを完了まで進めてください。途中で止まらず、詰まったら状況を報告してください。",
+      },
+      "2_2": { type: "verb", verb: "stop", icon: "stop", name: "Stop" },
+      // 3_2 sits under the hardware small-window strip (clock) — a key icon
+      // there is painted over by the widget, so the slot stays reserved.
+      "3_2": { type: "background", name: "Background" },
+    },
+  },
+  {
+    // One press of the stock "next page" button from Watch.
+    name: "Control",
+    keys: {
+      "0_1": { type: "verb", verb: "diff", icon: "diff", name: "Diff" },
+      "1_1": { type: "verb", verb: "new", icon: "new", name: "New" },
+      "2_1": { type: "verb", verb: "voice", icon: "voice", name: "Voice" },
+      "3_1": { type: "widget", widget: "health", icon: "health", name: "Health" },
+      // The quota that runs out first, across every AI.
+      "4_1": { type: "widget", widget: "fuel", icon: "fuel", name: "Fuel" },
       "3_2": { type: "background", name: "Background" },
     },
   },

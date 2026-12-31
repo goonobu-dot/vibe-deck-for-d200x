@@ -4,7 +4,7 @@
       "Actions": {
         "2_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "55d89d89-bac1-4508-8b8c-3c8e17f62d2e",
+          "ActionID": "2048a000-9e7e-43ae-a0dd-c9dd2888da46",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -37,7 +37,7 @@
         },
         "3_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "ea2acb5b-3d20-48cc-a71e-12a20a52edc0",
+          "ActionID": "a981eed4-7725-4792-ad29-5a0f3130b150",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -70,7 +70,7 @@
         },
         "4_3": {
           "Action": "com.ulanzi.ulanzideck.system.hotkey",
-          "ActionID": "4b74f019-cf74-4728-838f-44514393bc1f",
+          "ActionID": "815c0605-9f93-4761-a2cd-c81ab66df299",
           "ActionParam": {
             "Action": "com.ulanzi.ulanzideck.system.hotkey",
             "knob_hold_left": {},
@@ -108,7 +108,7 @@
       "Actions": {
         "0_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "34ed59a9-03a4-4ce1-85fe-a93fb05c73f0",
+          "ActionID": "75cec1c2-7f48-4e87-b9ed-5cd7bd46034f",
           "ActionParam": {
             "slot": 1
           },
@@ -130,7 +130,7 @@
         },
         "1_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "570d9e26-5854-458c-8d84-820bc39f424e",
+          "ActionID": "64e59d97-a538-4fbf-90d5-985bebf6bb7f",
           "ActionParam": {
             "slot": 2
           },
@@ -152,7 +152,7 @@
         },
         "2_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "5880ae0c-70f6-4d8e-8cbe-90c487ebd4da",
+          "ActionID": "83e096ef-deda-415b-a13b-07d642cd581d",
           "ActionParam": {
             "slot": 3
           },
@@ -174,7 +174,7 @@
         },
         "3_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "fdfc7adf-5a77-4bf4-86ec-d771c4d162cc",
+          "ActionID": "7091a0ff-e71c-4ebc-b946-8846227748a3",
           "ActionParam": {
             "slot": 4
           },
@@ -196,7 +196,7 @@
         },
         "4_0": {
           "Action": "com.vibe.deck.status.agent",
-          "ActionID": "693f63e6-553b-49c1-a896-456dc04e1658",
+          "ActionID": "a0a0d0c9-2a14-4655-95e8-b770bf61c514",
           "ActionParam": {
             "slot": 5
           },
@@ -218,14 +218,14 @@
         },
         "0_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "5a0d5c70-012f-43b2-91f0-aa2584089dc6",
+          "ActionID": "e9f26acc-e4d3-4a3b-885d-3bb8bf0239d9",
           "ActionParam": {
-            "verb": "accept",
-            "icon": "accept",
-            "name": "Accept"
+            "verb": "diff",
+            "icon": "diff",
+            "name": "Diff"
           },
           "LinkedTitle": false,
-          "Name": "Accept",
+          "Name": "Diff",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -235,21 +235,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_accept.png",
+              "IconRel": "Images/theme_claude_diff.png",
               "Text": ""
             }
           ]
         },
         "1_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "22614d2a-cf37-4b90-ae8e-d0329042d164",
+          "ActionID": "0609345a-61ae-4686-a514-02f361740354",
           "ActionParam": {
-            "verb": "reject",
-            "icon": "reject",
-            "name": "Reject"
+            "verb": "new",
+            "icon": "new",
+            "name": "New"
           },
           "LinkedTitle": false,
-          "Name": "Reject",
+          "Name": "New",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -259,21 +259,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_reject.png",
+              "IconRel": "Images/theme_claude_new.png",
               "Text": ""
             }
           ]
         },
         "2_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "7c461c8d-35bc-40a5-b0cd-095af5a92375",
+          "ActionID": "2d1ee180-da75-4a2b-b2dd-56f9fb89883c",
           "ActionParam": {
-            "verb": "mode",
-            "icon": "mode",
-            "name": "Mode"
+            "verb": "voice",
+            "icon": "voice",
+            "name": "Voice"
           },
           "LinkedTitle": false,
-          "Name": "Mode",
+          "Name": "Voice",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -283,19 +283,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_mode.png",
+              "IconRel": "Images/theme_claude_voice.png",
               "Text": ""
             }
           ]
         },
         "3_1": {
-          "Action": "com.vibe.deck.status.refresh",
-          "ActionID": "227951d4-5cd3-491b-9406-dbb775b254d3",
+          "Action": "com.vibe.deck.status.verb",
+          "ActionID": "036c482c-2e81-4724-889a-885c72283d7a",
           "ActionParam": {
-            "icon": "refresh"
+            "widget": "health",
+            "icon": "health",
+            "name": "Health"
           },
           "LinkedTitle": false,
-          "Name": "Refresh",
+          "Name": "Health",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -305,21 +307,21 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_refresh.png",
+              "IconRel": "Images/theme_claude_health.png",
               "Text": ""
             }
           ]
         },
         "4_1": {
           "Action": "com.vibe.deck.status.verb",
-          "ActionID": "52206f5b-7eb2-4dfa-b641-21d8b3c067b4",
+          "ActionID": "7a26025a-899e-40f1-bce7-634f4086069e",
           "ActionParam": {
-            "verb": "cycle_model",
-            "icon": "model",
-            "name": "Model"
+            "widget": "fuel",
+            "icon": "fuel",
+            "name": "Fuel"
           },
           "LinkedTitle": false,
-          "Name": "Model",
+          "Name": "Fuel",
           "Plugin": {
             "Name": "Vibe Deck Status",
             "UUID": "com.vibe.deck.status",
@@ -329,14 +331,14 @@
           "ViewParam": [
             {
               "Icon": "",
-              "IconRel": "Images/theme_claude_model.png",
+              "IconRel": "Images/theme_claude_fuel.png",
               "Text": ""
             }
           ]
         },
         "3_2": {
           "Action": "com.ulanzi.ulanzideck.smallwindow.window",
-          "ActionID": "098a9b23-4340-4eab-be43-8f60d74a34bf",
+          "ActionID": "255133df-f456-461b-9a86-49c6d54fb7d9",
           "ActionParam": {
             "SmallViewMode": 1
           },
@@ -352,157 +354,9 @@
             }
           ]
         },
-        "0_2": {
-          "Action": "com.vibe.deck.status.verb",
-          "ActionID": "39318c1a-a379-4596-8132-843402d90899",
-          "ActionParam": {
-            "icon": "browser",
-            "name": "Browser",
-            "perTool": {
-              "claude": {
-                "kind": "hotkey",
-                "hotkey": "⇧  ⌘  B",
-                "icon": "browser",
-                "name": "Browser"
-              },
-              "codex": {
-                "kind": "text",
-                "text": "/plan",
-                "enter": true,
-                "icon": "plan",
-                "name": "Plan"
-              },
-              "cursor": {
-                "kind": "hotkey",
-                "hotkey": "⌘  I",
-                "icon": "composer",
-                "name": "Composer"
-              },
-              "gemini": {
-                "kind": "hotkey",
-                "hotkey": "⇧  ⌘  P",
-                "icon": "palette",
-                "name": "Palette"
-              }
-            }
-          },
-          "LinkedTitle": false,
-          "Name": "Browser",
-          "Plugin": {
-            "Name": "Vibe Deck Status",
-            "UUID": "com.vibe.deck.status",
-            "Version": "1.2.0"
-          },
-          "State": 0,
-          "ViewParam": [
-            {
-              "Icon": "",
-              "IconRel": "Images/theme_claude_browser.png",
-              "Text": ""
-            }
-          ]
-        },
-        "1_2": {
-          "Action": "com.vibe.deck.status.verb",
-          "ActionID": "3900968b-3bdd-4893-b455-60d6fa35ba92",
-          "ActionParam": {
-            "icon": "sidechat",
-            "name": "SideChat",
-            "perTool": {
-              "claude": {
-                "kind": "hotkey",
-                "hotkey": "⌘  ;",
-                "icon": "sidechat",
-                "name": "SideChat"
-              },
-              "codex": {
-                "kind": "text",
-                "text": "/fast",
-                "enter": true,
-                "icon": "fast",
-                "name": "Fast"
-              },
-              "cursor": {
-                "kind": "hotkey",
-                "hotkey": "⇧  ⌘  L",
-                "icon": "context",
-                "name": "Context"
-              },
-              "gemini": {
-                "kind": "hotkey",
-                "hotkey": "⌘  ;",
-                "icon": "project",
-                "name": "Project"
-              }
-            }
-          },
-          "LinkedTitle": false,
-          "Name": "SideChat",
-          "Plugin": {
-            "Name": "Vibe Deck Status",
-            "UUID": "com.vibe.deck.status",
-            "Version": "1.2.0"
-          },
-          "State": 0,
-          "ViewParam": [
-            {
-              "Icon": "",
-              "IconRel": "Images/theme_claude_sidechat.png",
-              "Text": ""
-            }
-          ]
-        },
-        "2_2": {
-          "Action": "com.vibe.deck.status.verb",
-          "ActionID": "b4ce6c3c-3f07-42b1-8bce-e08175b0ba11",
-          "ActionParam": {
-            "icon": "effort",
-            "name": "Effort",
-            "perTool": {
-              "claude": {
-                "verb": "cycle_effort",
-                "icon": "effort",
-                "name": "Effort"
-              },
-              "codex": {
-                "kind": "hotkey",
-                "hotkey": "⌘  ⌥  N",
-                "icon": "quick",
-                "name": "Quick"
-              },
-              "cursor": {
-                "kind": "hotkey",
-                "hotkey": "⌘  K",
-                "icon": "inline",
-                "name": "Inline"
-              },
-              "gemini": {
-                "kind": "hotkey",
-                "hotkey": "⇧  ⌘  B",
-                "icon": "aux",
-                "name": "Aux"
-              }
-            }
-          },
-          "LinkedTitle": false,
-          "Name": "Effort",
-          "Plugin": {
-            "Name": "Vibe Deck Status",
-            "UUID": "com.vibe.deck.status",
-            "Version": "1.2.0"
-          },
-          "State": 0,
-          "ViewParam": [
-            {
-              "Icon": "",
-              "IconRel": "Images/theme_claude_effort.png",
-              "Text": ""
-            }
-          ]
-        },
         "0_3": {
           "Action": "com.ulanzi.ulanzideck.page.prev",
-          "ActionID": "44fb8c5c-0960-4d60-bcb2-0b473ea8b789",
+          "ActionID": "008645cc-51f7-4922-9caa-231d8f4f697c",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "上一页",
@@ -523,7 +377,7 @@
         },
         "1_3": {
           "Action": "com.ulanzi.ulanzideck.page.next",
-          "ActionID": "a4669591-062a-465d-bfe9-49fa7129fd44",
+          "ActionID": "a4c37966-1b5a-4eb6-a798-3d8665876af5",
           "ActionParam": {},
           "LinkedTitle": false,
           "Name": "下一页",
@@ -547,5 +401,5 @@
     }
   ],
   "Icon": "",
-  "Name": "System"
+  "Name": "Control"
 }
